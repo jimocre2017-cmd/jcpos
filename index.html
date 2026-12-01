@@ -493,6 +493,21 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
   </div>
 </div>
 
+<!-- チケット修正・取消（管理者用） -->
+<div id="editTicketModal" class="modal-overlay hidden" style="z-index:200;">
+  <div class="modal-sheet">
+    <h3 style="margin-top:0;">チケット修正・取消（管理者）</h3>
+    <div id="editTicketInfo" style="font-size:13px; margin-bottom:10px; background:var(--bg); padding:10px; border-radius:10px; white-space:pre-line;"></div>
+    <input type="password" id="editTicketPin" class="pin-input" placeholder="暗証番号 (4桁)" maxlength="4" inputmode="numeric">
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:8px;">正しい残高</div>
+    <input type="number" id="editTicketBalance" class="pin-input" min="0" inputmode="numeric">
+    <button type="button" class="checkout-btn" style="margin-top:8px; background:var(--brown);" onclick="executeEditTicket('balance')">残高を修正する</button>
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:12px;">取り消しても発行時の売上は残ります。返金する場合は「取消/修正」で販売の会計も取り消してください。</div>
+    <button type="button" class="modal-close-btn modal-danger-btn" onclick="executeEditTicket('void')">このチケットを取り消す</button>
+    <button type="button" class="modal-close-btn" onclick="closeModal('editTicketModal')">戻る</button>
+  </div>
+</div>
+
 <!-- チケット消化（充当）用サブモーダル -->
 <div id="consumeTicketModal" class="modal-overlay hidden">
   <div class="modal-sheet">
@@ -671,6 +686,8 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
       <input type="tel" id="tcCustPhone" class="pin-input" placeholder="電話番号 (下4桁でも検索可能)" oninput="onCustomerInputChanged()">
 
       <div id="customerSuggestBox" class="suggest-box" style="display:none;"></div>
+      <button type="button" id="tcSaveCustBtn" class="reg-customer-btn" style="background:var(--brown); color:#fff; width:100%; margin-top:6px; padding:9px; font-size:13px;" onclick="saveCheckoutCustomer()">顧客情報を保存（この卓にセット）</button>
+      <div id="tcTicketInfo" style="display:none; margin-top:6px; padding:8px 10px; border-radius:10px; border:1px solid var(--accent); background:var(--accent-soft); font-size:12px; font-weight:700;"></div>
     </div>
 
     <div style="font-size:12px; color:var(--ink-soft); margin-bottom:6px;">今回会計する商品にチェックを入れてください：</div>
@@ -787,7 +804,24 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
 </div>
 <button type="button" class="modal-close-btn modal-danger-btn" onclick="executeCancelCheckout()">この会計を取り消す</button>
     </div>
+    <button type="button" class="modal-close-btn" onclick="openAdminModal()">管理者アカウント設定（シェフ用）</button>
     <button type="button" class="modal-close-btn" onclick="closeModal('cancelModal')">閉じる</button>
+  </div>
+</div>
+
+<!-- 管理者アカウント設定 -->
+<div id="adminModal" class="modal-overlay hidden" style="z-index:200;">
+  <div class="modal-sheet">
+    <h3 style="margin-top:0;">管理者アカウント設定</h3>
+    <div style="font-size:11px; color:var(--ink-soft);">担当者</div>
+    <select id="adminName" class="pin-input"></select>
+    <input type="password" id="adminChefPin" class="pin-input" placeholder="シェフの暗証番号" maxlength="4" inputmode="numeric">
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:8px;">本人が新しい番号（数字4桁）を2回入力</div>
+    <input type="password" id="adminNewPin" class="pin-input" placeholder="新しい暗証番号" maxlength="4" inputmode="numeric">
+    <input type="password" id="adminNewPin2" class="pin-input" placeholder="もう一度入力" maxlength="4" inputmode="numeric">
+    <button type="button" class="checkout-btn" style="margin-top:8px; background:var(--brown);" onclick="executeAdminAccount(false)">管理者に登録・番号を設定</button>
+    <button type="button" class="modal-close-btn modal-danger-btn" onclick="executeAdminAccount(true)">この担当者の管理者を解除</button>
+    <button type="button" class="modal-close-btn" onclick="closeModal('adminModal')">閉じる</button>
   </div>
 </div>
 
@@ -1064,12 +1098,50 @@ function loadMealTicketList() {
         </div>
         <button type="button" class="reg-customer-btn" style="background:var(--accent); color:#fff;" ${t.balance <= 0 ? 'disabled' : ''}>消化</button>
       `;
-      if (t.balance > 0) {
+      if (t.balance > 0 && t.status !== '取消' && t.status !== '無効') {
         item.onclick = () => openConsumeTicketModal(t);
+      } else {
+        item.querySelector('button').disabled = true;
       }
+      const eb = document.createElement('button');
+      eb.type = 'button'; eb.className = 'reg-customer-btn'; eb.style.marginLeft = '4px'; eb.textContent = '修正・取消';
+      eb.onclick = (e) => { e.stopPropagation(); openEditTicketModal(t); };
+      item.appendChild(eb);
       container.appendChild(item);
     });
   }).getMealTickets(query);
+}
+
+let editingTicket = null;
+function openEditTicketModal(t) {
+  editingTicket = t;
+  document.getElementById('editTicketInfo').innerText = t.name + '様 (' + t.id + ')\n現在残高: ¥' + t.balance.toLocaleString() + ' / 当初: ¥' + t.initialAmount.toLocaleString() + ' [' + t.status + ']';
+  document.getElementById('editTicketPin').value = '';
+  document.getElementById('editTicketBalance').value = t.balance;
+  document.getElementById('editTicketModal').classList.remove('hidden');
+}
+
+function executeEditTicket(action) {
+  if (!editingTicket) return;
+  const pin = document.getElementById('editTicketPin').value;
+  const bal = document.getElementById('editTicketBalance').value;
+  if (!pin) { showToast('暗証番号を入力してください'); return; }
+  if (action === 'balance' && bal === '') { showToast('残高を入力してください'); return; }
+  const msg = action === 'void'
+    ? editingTicket.name + '様のチケットを取り消します。よろしいですか？'
+    : editingTicket.name + '様の残高を ¥' + editingTicket.balance.toLocaleString() + ' → ¥' + Number(bal).toLocaleString() + ' にします。よろしいですか？';
+  if (!window.confirm(msg)) return;
+  showLoadingMask('チケット修正中...');
+  gsRun().withSuccessHandler(res => {
+    hideLoadingMask();
+    if (res && res.success) {
+      showToast(action === 'void' ? 'チケットを取り消しました' : '残高を修正しました（¥' + Number(res.balance).toLocaleString() + '）');
+      closeModal('editTicketModal');
+      loadMealTicketList();
+    } else {
+      showToast('エラー: ' + (res ? res.message : '修正失敗'));
+    }
+  }).updateMealTicket(editingTicket.id, action, bal, editingTicket.balance, currentStaff, pin);
 }
 
 function executeIssueTicket() {
@@ -1348,14 +1420,68 @@ function selectSuggestedCustomer(c) {
   document.getElementById('tcCustPhone').value = c.phone || '';
   document.getElementById('customerSuggestBox').style.display = 'none';
   showToast(`「${c.sei} 様」の情報を自動反映しました`);
+  showCheckoutTicket(c.phone || c.name);
 }
 
-// 卓ごとの顧客情報（予約・電話・人数）を取得：送信済みの卓の記憶 → シート保存値 → 選択中の予約 の順
+let tcTicketToken = 0;
+// 会計画面にお食事券の残高を表示する（検索中・失敗も表示する）
+function showCheckoutTicket(query) {
+  const box = document.getElementById('tcTicketInfo');
+  const token = ++tcTicketToken;
+  if (!query) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.innerText = '🎫 チケットを確認中...';
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (token !== tcTicketToken) return;
+      if (res && res.found && res.tickets.length) {
+        const t = res.tickets[0];
+        box.innerText = '🎫 ' + t.name + '様 チケット残高 ¥' + Number(t.balance).toLocaleString() + '（次の画面で「充当する」にチェック）';
+      } else {
+        box.innerText = '🎫 有効なチケットは見つかりません（通信が不安定な場合も表示されます）';
+      }
+    })
+    .withFailureHandler(function () { if (token === tcTicketToken) box.innerText = '🎫 チケットを確認できませんでした。通信を確認してください'; })
+    .getActiveTicketByCustomer(query);
+}
+
+function saveCheckoutCustomer() {
+  if (currentTable === 'TO') { showToast('テイクアウト卓では保存できません'); return; }
+  const tbl = currentTable;
+  const sei = document.getElementById('tcCustSei').value.trim();
+  const mei = document.getElementById('tcCustMei').value.trim();
+  const phone = document.getElementById('tcCustPhone').value.trim();
+  const people = document.getElementById('tcPeopleCount').value.trim();
+  if (!sei && !mei && !phone) { showToast('名前か電話番号を入力してください'); return; }
+  showLoadingMask('顧客情報を保存中...');
+  gsRun()
+    .withSuccessHandler(function (res) {
+      hideLoadingMask();
+      if (!res || !res.success) { showToast('エラー: ' + (res ? res.message : '保存失敗')); return; }
+      const info = Object.assign({}, tableReservations[tbl] || {}, { name: res.name, phone: res.phone, sei: sei, mei: mei });
+      if (res.peopleCount) info.peopleCount = res.peopleCount;
+      tableReservations[tbl] = info;
+      tableReservationsAt[tbl] = Date.now();
+      checkoutPickedReservation = null;
+      splitUnpaidItems = res.remainingItems || splitUnpaidItems;
+      unpaidItemsMap[tbl] = splitUnpaidItems;
+      renderSplitItems();
+      updateReservationLabelForTable();
+      updateTableActionUI();
+      refreshAllTableUnpaid();
+      showToast(formatTableName(tbl) + ' に顧客情報を保存しました');
+      showCheckoutTicket(res.phone || res.name);
+    })
+    .saveTableCustomer(tbl, sei, mei, phone, people);
+}
+
+// 卓ごとの顧客情報（予約・電話・人数）を取得：シート保存値 → 送信済みの卓の記憶 → 選択中の予約 の順
 function getTableCustomerInfo(tbl, items) {
   let info = null;
-  if (tableReservations[tbl] && ((items && items.length > 0) || (Date.now() - (tableReservationsAt[tbl] || 0) < 120000))) info = tableReservations[tbl];
+  const hasSaved = (items || []).some(function (i) { return i.custName || i.custPhone; });
+  if (!hasSaved && tableReservations[tbl] && ((items && items.length > 0) || (Date.now() - (tableReservationsAt[tbl] || 0) < 120000))) info = tableReservations[tbl];
   if (!info) {
-    const src = (items || []).find(function (i) { return i.custName || i.custPhone || i.peopleCount; });
+    const src = (items || []).slice().reverse().find(function (i) { return i.custName || i.custPhone; }) || (items || []).find(function (i) { return i.peopleCount; });
     if (src) {
       const nm = String(src.custName || '').trim();
       const parts = nm ? nm.split(/\s+/) : [];
@@ -1941,6 +2067,8 @@ function openTableSplitCheckoutModal() {
 
     renderSplitItems();
     document.getElementById('tableSplitCheckoutModal').classList.remove('hidden');
+    document.getElementById('tcSaveCustBtn').style.display = isTO ? 'none' : 'block';
+    showCheckoutTicket(targetRes ? (targetRes.phone || targetRes.name) : '');
   }).getTableUnpaidItems(currentTable);
 }
 
@@ -3468,6 +3596,35 @@ function executeUpdateCheckout() {
     })
     .updateCheckoutFields(cancelCheckoutTarget, { paymentMethod: editPayMethod, peopleCount: ppl }, pin);
 }
+function openAdminModal() {
+  const sel = document.getElementById('adminName');
+  sel.innerHTML = '';
+  (staffList || []).filter(function (n) { return n !== 'シェフ'; }).forEach(function (n) {
+    const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o);
+  });
+  ['adminChefPin', 'adminNewPin', 'adminNewPin2'].forEach(function (id) { document.getElementById(id).value = ''; });
+  document.getElementById('adminModal').classList.remove('hidden');
+}
+function executeAdminAccount(remove) {
+  const name = document.getElementById('adminName').value;
+  const chef = document.getElementById('adminChefPin').value;
+  const p1 = document.getElementById('adminNewPin').value;
+  const p2 = document.getElementById('adminNewPin2').value;
+  if (!name || !chef) { showToast('担当者とシェフの暗証番号を入力してください'); return; }
+  if (!remove && (!/^[0-9]{4}$/.test(p1) || p1 !== p2)) { showToast('新しい番号は数字4桁を2回、同じものを入力してください'); return; }
+  if (remove && !window.confirm(name + ' の管理者を解除します。よろしいですか？')) return;
+  showLoadingMask('設定中...');
+  gsRun().withSuccessHandler(function (res) {
+    hideLoadingMask();
+    if (res && res.success) {
+      showToast(name + (remove ? ' の管理者を解除しました' : ' を管理者に設定しました'));
+      closeModal('adminModal');
+    } else {
+      showToast('エラー: ' + (res ? res.message : '設定失敗'));
+    }
+  }).setAdminAccount(chef, name, remove ? '' : p1);
+}
+
 function executeCancelCheckout() {
   const pin = document.getElementById('cancelPinInput').value;
   if (!pin) {

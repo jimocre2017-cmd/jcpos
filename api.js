@@ -452,13 +452,22 @@ var JCPOS = (function () {
     linkCheckoutCustomer: function (checkoutId, phone, name) {
       return requireFlushed('顧客紐付け').then(function () { return onlineOnly('linkCheckoutCustomer', [checkoutId, phone, name], '顧客の紐付け'); });
     },
+    saveTableCustomer: function (tableId, sei, mei, phone, count) {
+      return requireFlushed('顧客情報の保存').then(function () {
+        return onlineOnly('saveTableCustomer', [tableId, sei, mei, phone, count], '顧客情報の保存');
+      }).then(function (res) {
+        if (!res || !res.success) return res;
+        var done = function () { fireSynced(); return res; };
+        return fetchSnapshot().then(done, done);
+      });
+    },
     updateTablePeopleCount: function (tableId, count) {
       return requireFlushed('人数変更').then(function () { return onlineOnly('updateTablePeopleCount', [tableId, count], '人数の変更'); });
     }
   };
 
   var LABELS = {
-    getMealTickets: 'チケットの検索', issueMealTicketAndCheckout: 'チケットの発行', consumeMealTicket: 'チケットの消化',
+    getMealTickets: 'チケットの検索', issueMealTicketAndCheckout: 'チケットの発行', consumeMealTicket: 'チケットの消化', updateMealTicket: 'チケットの修正・取消', saveTableCustomer: '顧客情報の保存', setAdminAccount: '管理者の設定',
     verifyAdminPin: '顧客管理', getCustomerList: '顧客管理', registerNewCustomer: '顧客の新規登録',
     getSalesAnalytics: '売上分析', getDayParties: '組別明細', linkCheckoutCustomer: '顧客の紐付け', getCustomerHistory: '来店履歴', saveCustomerProfile: '顧客の特徴の保存', addVisitNote: '来店メモの追加', updateVisitNote: '来店メモの編集', saveCourseRecord: 'コース料理の保存', updateTablePeopleCount: '人数の変更', getCheckoutsByDate: '会計の取消・修正', cancelCheckout: '会計の取消',
     updateCheckoutFields: '会計の修正', getCheckoutDetails: '会計の修正', updateCheckoutDetailItem: '会計の修正',
