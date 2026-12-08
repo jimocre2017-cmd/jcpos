@@ -143,7 +143,7 @@ var JCPOS = (function () {
         if (findItem(view, it.orderId)) return;
         arr.push({
           orderId: it.orderId, table: op.tableId, mealType: it.mealType || 'ランチ', course: it.course || 'その他',
-          name: it.name, qty: Number(it.qty) || 1, price: Number(it.price) || 0, status: '注文中', rowIndex: 0,
+          name: it.name, qty: Number(it.qty) || 1, price: Number(it.price) || 0, status: (String(op.tableId) === 'TO' ? '未精算' : '注文中'), rowIndex: 0,
           peopleCount: res.peopleCount || '', custName: String(res.name || ''), custPhone: String(res.phone || '').replace(/^'+/, ''),
           pending: true
         });

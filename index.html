@@ -2311,7 +2311,7 @@ function onProceedToCheckout() {
     orderItems: orderItems,
     paymentMethod: currentPayMethod,
     staffName: currentStaff,
-    reservationData: (currentTable === 'TO' ? null : (getTableCustomerInfo(currentTable, splitUnpaidItems) || checkoutPickedReservation)),
+    reservationData: (currentTable === 'TO' ? (checkoutPickedReservation || null) : (getTableCustomerInfo(currentTable, splitUnpaidItems) || checkoutPickedReservation)),
     customerData: {
       peopleCount: currentTable === 'TO' ? 0 : peopleCount,
       sei: sei,
