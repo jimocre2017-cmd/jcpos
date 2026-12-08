@@ -380,6 +380,7 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
 .edit-suggest .es-item:last-child { border-bottom: none; }
 .edit-suggest .es-item:active { background: var(--accent-soft); }
 .edit-suggest .es-item strong { color: var(--accent); white-space: nowrap; }
+[data-drag-row].dragging{opacity:.85; outline:2px solid var(--brown, #7a4a2a); background:#fff7ec;}
 </style>
 </head>
 <body>
@@ -2943,13 +2944,56 @@ function reservationHtml_(r, esc) {
   }).join('');
 }
 
+// ----- 2026-12-08：コースの皿を「≡」をつまんでスライドして並べ替える（たまちゃん先輩・POS 共通の作り） -----
+// 行に data-drag-row、つまみに class="drag-h" を付ける。行のすぐ後ろの注意（class に warn を含む）も一緒に動く。
+// 並べ替えが終わると、行の親に 'rowsreordered' イベントを送る（番号の振り直しなどはそれぞれで行う）
+function installRowDrag() {
+  if (window.__rowDragOn) return;
+  window.__rowDragOn = true;
+  let drag = null;
+  const isRow = function (el) { return el && el.nodeType === 1 && el.hasAttribute('data-drag-row'); };
+  const tailOf = function (row) { const n = row.nextElementSibling; return n && !isRow(n) && /warn/.test(n.className || '') ? n : null; };
+  const moveBefore = function (row, ref) { const t = tailOf(row), list = row.parentNode; list.insertBefore(row, ref); if (t) list.insertBefore(t, row.nextSibling); };
+  const mid = function (el) { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+  const onMove = function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    const rows = Array.prototype.filter.call(drag.list.children, isRow);
+    const i = rows.indexOf(drag.row), y = e.clientY;
+    const prev = rows[i - 1], next = rows[i + 1];
+    if (prev && y < mid(prev)) { moveBefore(drag.row, prev); drag.moved = true; }
+    else if (next && y > mid(next)) { const after = (tailOf(next) || next).nextSibling; moveBefore(drag.row, after); drag.moved = true; }
+  };
+  const onEnd = function (e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag; drag = null;
+    d.row.classList.remove('dragging');
+    document.removeEventListener('pointermove', onMove, true);
+    document.removeEventListener('pointerup', onEnd, true);
+    document.removeEventListener('pointercancel', onEnd, true);
+    if (d.moved) { let ev; try { ev = new CustomEvent('rowsreordered', { bubbles: true }); } catch (x) { ev = document.createEvent('Event'); ev.initEvent('rowsreordered', true, true); } d.list.dispatchEvent(ev); }
+  };
+  document.addEventListener('pointerdown', function (e) {
+    const h = e.target && e.target.closest ? e.target.closest('.drag-h') : null;
+    if (!h) return;
+    const row = h.closest('[data-drag-row]');
+    if (!row || !row.parentNode) return;
+    e.preventDefault();
+    drag = { row: row, list: row.parentNode, id: e.pointerId, moved: false };
+    row.classList.add('dragging');
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerup', onEnd, true);
+    document.addEventListener('pointercancel', onEnd, true);
+  }, true);
+}
+
 function courseRowHtml_(no, d, esc) {
   d = d || {};
-  return '<div class="course-row" style="display:flex; gap:4px; align-items:center; margin-bottom:4px;"><span class="cno" style="width:20px; text-align:right; color:var(--ink-soft); font-size:12px;">' + no + '</span>' +
+  return '<div class="course-row" data-drag-row style="display:flex; gap:4px; align-items:center; margin-bottom:4px;"><span class="drag-h" title="つまんで上下にスライドすると順番を変えられます" aria-label="並べ替え" style="width:26px; height:36px; display:flex; align-items:center; justify-content:center; font-size:20px; color:var(--ink-soft); cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;">≡</span><span class="cno" style="width:20px; text-align:right; color:var(--ink-soft); font-size:12px;">' + no + '</span>' +
     '<input type="text" class="pin-input cdish" placeholder="料理名" value="' + esc(d.name || '') + '" style="flex:2; min-width:0; box-sizing:border-box;">' +
     '<input type="text" class="pin-input cnote" placeholder="反応（任意）" value="' + esc(d.note || '') + '" style="flex:1; min-width:0; box-sizing:border-box;">' +
     '<button type="button" class="cdel" style="border:none; background:none; font-size:18px; color:var(--ink-soft);">×</button></div>' +
-    '<div class="cwarn" style="display:none; margin:-2px 0 4px 24px; font-size:11px; color:#b04a00;"></div>';
+    '<div class="cwarn" style="display:none; margin:-2px 0 4px 50px; font-size:11px; color:#b04a00;"></div>';
 }
 
 // コース料理の記録：出した料理を1皿ずつ残す。「記録する」で入力欄を開き、過去のコースは「直す」で読み込み、同じ日付で保存すると上書き、「削除」でその日の記録を消す（たまちゃん先輩と同じ）
@@ -2983,6 +3027,8 @@ function wireCourse_(phone, name, reload) {
   if (!rows) return;
   const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   const renum = function () { Array.prototype.forEach.call(rows.querySelectorAll('.cno'), function (el, i) { el.textContent = i + 1; }); };
+  installRowDrag();
+  rows.addEventListener('rowsreordered', renum); // 2026-12-08：≡ をスライドして皿の順番を入れ替えたら番号を振り直す
   const warn = function (rowEl) {
     const v = rowEl.querySelector('.cdish').value.trim(); const w = rowEl.nextElementSibling;
     const day = document.getElementById('courseDate').value;
