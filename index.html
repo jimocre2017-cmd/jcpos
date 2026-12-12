@@ -469,8 +469,15 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
     
     <div style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px; margin:8px 0;">
       <div style="font-size:12px; font-weight:700; color:var(--brown); margin-bottom:4px;">新規チケット発行（売上計上）</div>
+      <div style="font-size:11px; color:var(--ink-soft); margin-bottom:4px;">1枚 ¥50,000まで・お一人様 No.1〜No.5 の5枚まで。用途ごとに分けて持てます。</div>
+      <div style="display:flex; gap:4px; position:relative;">
+        <input type="text" id="newTckName" class="pin-input" placeholder="顧客名(マントク)" style="flex:1;" oninput="onNewTckCustInput()">
+        <input type="tel" id="newTckPhone" class="pin-input" placeholder="電話番号(全桁・必須)" style="flex:1;" oninput="onNewTckCustInput(); onNewTckPhoneChanged()">
+      </div>
+      <div id="newTckSuggestBox" class="suggest-box" style="display:none; width:100%;"></div>
+      <div id="newTckSlotInfo" style="display:none; font-size:12px; margin:4px 0; padding:6px 8px; border-radius:8px; background:var(--accent-soft); border:1px solid var(--accent);"></div>
       <div style="display:flex; gap:4px; margin-bottom:4px;">
-        <input type="number" id="newTckAmount" class="pin-input" placeholder="金額(例:20000)" style="flex:1;">
+        <input type="number" id="newTckAmount" class="pin-input" placeholder="金額(上限50000)" max="50000" min="1" inputmode="numeric" style="flex:1;">
         <select id="newTckPayMethod" class="pin-input" style="flex:1; margin:4px 0;">
           <option value="現金">現金</option>
           <option value="PayPay">PayPay</option>
@@ -479,11 +486,11 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
           <option value="地域通貨">地域通貨</option>
         </select>
       </div>
-      <div style="display:flex; gap:4px; position:relative;">
-        <input type="text" id="newTckName" class="pin-input" placeholder="顧客名(マントク)" style="flex:1;" oninput="onNewTckCustInput()">
-        <input type="tel" id="newTckPhone" class="pin-input" placeholder="電話番号(下4桁可)" style="flex:1;" oninput="onNewTckCustInput()">
+      <input type="text" id="newTckPurpose" class="pin-input" placeholder="用途（必須・例：ランチ用／ギフト用／家族用）" maxlength="20">
+      <div style="display:flex; gap:4px; align-items:center;">
+        <input type="tel" id="newTckPin" class="pin-input" placeholder="暗証番号(4桁)" maxlength="4" inputmode="numeric" style="flex:1;">
+        <span style="font-size:11px; color:var(--ink-soft); flex:1.4;">初期値は電話番号の下4桁。お客様に口頭で確認（希望があれば変更可）</span>
       </div>
-      <div id="newTckSuggestBox" class="suggest-box" style="display:none; width:100%;"></div>
       <input type="text" id="newTckMemo" class="pin-input" placeholder="備考/管理番号" style="margin-top:4px;">
       <button type="button" class="reg-customer-btn" style="background:var(--brown); color:#fff; width:100%; margin-top:6px; padding:8px;" onclick="executeIssueTicket()">発行して売上登録</button>
     </div>
@@ -503,6 +510,12 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
     <div style="font-size:11px; color:var(--ink-soft); margin-top:8px;">正しい残高</div>
     <input type="number" id="editTicketBalance" class="pin-input" min="0" inputmode="numeric">
     <button type="button" class="checkout-btn" style="margin-top:8px; background:var(--brown);" onclick="executeEditTicket('balance')">残高を修正する</button>
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:12px;">お客様の暗証番号（空欄なら電話番号の下4桁。設定するとロックも解除）</div>
+    <input type="tel" id="editTicketNewPin" class="pin-input" placeholder="お客様の新しい暗証番号(4桁)" maxlength="4" inputmode="numeric">
+    <button type="button" class="checkout-btn" style="margin-top:8px; background:var(--accent);" onclick="executeEditTicket('pin')">暗証番号を設定・ロック解除</button>
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:12px;">用途</div>
+    <input type="text" id="editTicketPurpose" class="pin-input" maxlength="20">
+    <button type="button" class="checkout-btn" style="margin-top:8px; background:var(--accent);" onclick="executeEditTicket('purpose')">用途を変更する</button>
     <div style="font-size:11px; color:var(--ink-soft); margin-top:12px;">取り消しても発行時の売上は残ります。返金する場合は「取消/修正」で販売の会計も取り消してください。</div>
     <button type="button" class="modal-close-btn modal-danger-btn" onclick="executeEditTicket('void')">このチケットを取り消す</button>
     <button type="button" class="modal-close-btn" onclick="closeModal('editTicketModal')">戻る</button>
@@ -516,6 +529,7 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
     <div id="consumeTicketInfo" style="font-size:13px; margin-bottom:10px; background:var(--bg); padding:10px; border-radius:10px;"></div>
     <input type="number" id="consumeAmountInput" class="pin-input" placeholder="今回消化する金額（例: 5000）" inputmode="numeric">
     <input type="text" id="consumeNoteInput" class="pin-input" placeholder="利用メモ（例: ランチ利用等）">
+    <input type="password" id="consumePinInput" class="pin-input" placeholder="お客様の暗証番号(4桁・口頭で確認)" maxlength="4" inputmode="numeric">
     <button type="button" class="checkout-btn" style="margin-top:14px; background:var(--brown);" onclick="executeConsumeTicket()">残高から消化する</button>
     <button type="button" class="modal-close-btn" onclick="closeModal('consumeTicketModal')">戻る</button>
   </div>
@@ -544,11 +558,9 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
     
     <!-- 有効チケット検知バナー -->
     <div id="activeTicketBanner" style="display:none; background:var(--accent-soft); border:1px solid var(--accent); border-radius:10px; padding:10px; margin-bottom:10px; font-size:12px;">
-      <div style="font-weight:700; color:var(--brown);">🎫 有効なチケット残高が検出されました：</div>
-      <div id="activeTicketDetails" style="margin-top:4px; color:var(--ink);"></div>
-      <div style="margin-top:6px;">
-        <label><input type="checkbox" id="applyTicketCheckbox" onchange="toggleTicketApply()"> 今回の会計にチケット残高を充当する</label>
-      </div>
+      <div style="font-weight:700; color:var(--brown);">🎫 使えるチケットがあります（使うチケットにチェック・複数枚OK）</div>
+      <div style="font-size:11px; color:var(--ink-soft); margin-top:2px;">暗証番号はお客様に口頭で確認して入力してください。チェックした順に充当します。</div>
+      <div id="activeTicketDetails" style="margin-top:6px; color:var(--ink);"></div>
     </div>
 
     <div style="background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px;">
@@ -962,8 +974,10 @@ let currentCheckoutParams = null;
 let currentSubtotalAmount = 0;
 let targetConsumeTicketId = null;
 let detectedCustomerActiveTickets = [];
-let isTicketAppliedToCheckout = false;
-let appliedTicketObj = null;
+// 会計で充当するチケット（チェックした順）。[{ticket, pin}]
+let selectedCheckoutTickets = [];
+function escTck(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function ticketLabel(t) { return (t.number ? 'No.' + t.number : '') + (t.purpose ? '（' + t.purpose + '）' : ''); }
 let checkoutInFlight = false;
 let orderRequestId = null;
 let ticketLookupToken = 0;
@@ -1024,6 +1038,10 @@ function openMealTicketManageModal() {
   document.getElementById('newTckPhone').value = '';
   document.getElementById('newTckName').value = '';
   document.getElementById('newTckMemo').value = '';
+  document.getElementById('newTckPurpose').value = '';
+  document.getElementById('newTckPin').value = '';
+  document.getElementById('newTckSlotInfo').style.display = 'none';
+  newTckPinTouched = false;
   document.getElementById('newTckSuggestBox').style.display = 'none';
   loadMealTicketList();
   document.getElementById('mealTicketManageModal').classList.remove('hidden');
@@ -1071,10 +1089,37 @@ function onNewTckCustInput() {
       document.getElementById('newTckName').value = `${c.sei} ${c.mei}`.trim();
       document.getElementById('newTckPhone').value = c.phone || '';
       suggestBox.style.display = 'none';
+      onNewTckPhoneChanged();
     };
     suggestBox.appendChild(item);
   });
   suggestBox.style.display = 'block';
+}
+
+// 発行フォーム：電話番号が入ったら暗証番号の初期値（下4桁）と、そのお客様の使用中チケット・次の番号を出す
+let newTckPinTouched = false;
+let newTckSlotToken = 0;
+function onNewTckPhoneChanged() {
+  const phone = document.getElementById('newTckPhone').value.replace(/[^0-9]/g, '');
+  const pinEl = document.getElementById('newTckPin');
+  if (!pinEl.dataset.bound) {
+    pinEl.dataset.bound = '1';
+    pinEl.addEventListener('input', () => { newTckPinTouched = true; });
+  }
+  if (!newTckPinTouched) pinEl.value = phone.length >= 10 ? phone.slice(-4) : '';
+  const info = document.getElementById('newTckSlotInfo');
+  if (phone.length < 10) { info.style.display = 'none'; return; }
+  const token = ++newTckSlotToken;
+  info.style.display = 'block';
+  info.innerText = '使用中のチケットを確認中...';
+  gsRun().withSuccessHandler(res => {
+    if (token !== newTckSlotToken || !res) return;
+    const held = (res.holding || []).map(t => ticketLabel(t) + ' ¥' + Number(t.balance).toLocaleString()).join(' / ');
+    info.innerHTML = (held ? '使用中：' + escTck(held) + '<br>' : 'このお客様の使用中チケットはありません<br>') +
+      (res.full ? '<strong style="color:var(--danger);">5枚すべて使用中のため、これ以上発行できません</strong>'
+                : '次に発行する番号：<strong>No.' + res.nextNumber + '</strong>（残り' + (res.maxSlots - (res.holding || []).length) + '枚まで）');
+  }).withFailureHandler(() => { if (token === newTckSlotToken) info.innerText = '使用中のチケットを確認できませんでした（発行時にもう一度確認します）'; })
+    .getTicketSlotsForCustomer(phone, document.getElementById('newTckName').value.trim());
 }
 
 function loadMealTicketList() {
@@ -1089,17 +1134,20 @@ function loadMealTicketList() {
       return;
     }
     list.forEach(t => {
+      const usable = t.balance > 0 && t.status !== '取消' && t.status !== '無効' && !t.locked;
+      const pinTag = t.locked ? '<span style="color:var(--danger); font-weight:700;">🔒ロック中</span>'
+        : (t.hasPin ? '🔑暗証番号あり' : '<span style="color:var(--danger);">暗証番号未設定</span>');
       const item = document.createElement('div');
       item.className = 'checkout-list-item';
       item.style.cursor = 'pointer';
       item.innerHTML = `
         <div>
-          <strong>${t.name}様 (${t.phone || '電話なし'})</strong> [${t.status}]<br>
-          <span style="font-size:11px; color:var(--ink-soft);">残高: <strong>¥${t.balance.toLocaleString()}</strong> / 当初: ¥${t.initialAmount.toLocaleString()} (${t.id})</span>
+          <strong>${escTck(t.name)}様 ${escTck(ticketLabel(t))}</strong> [${escTck(t.status)}]<br>
+          <span style="font-size:11px; color:var(--ink-soft);">残高: <strong>¥${t.balance.toLocaleString()}</strong> / 当初: ¥${t.initialAmount.toLocaleString()} ・ ${escTck(t.phone || '電話なし')} ・ ${pinTag}</span>
         </div>
-        <button type="button" class="reg-customer-btn" style="background:var(--accent); color:#fff;" ${t.balance <= 0 ? 'disabled' : ''}>消化</button>
+        <button type="button" class="reg-customer-btn" style="background:var(--accent); color:#fff;">消化</button>
       `;
-      if (t.balance > 0 && t.status !== '取消' && t.status !== '無効') {
+      if (usable) {
         item.onclick = () => openConsumeTicketModal(t);
       } else {
         item.querySelector('button').disabled = true;
@@ -1116,9 +1164,11 @@ function loadMealTicketList() {
 let editingTicket = null;
 function openEditTicketModal(t) {
   editingTicket = t;
-  document.getElementById('editTicketInfo').innerText = t.name + '様 (' + t.id + ')\n現在残高: ¥' + t.balance.toLocaleString() + ' / 当初: ¥' + t.initialAmount.toLocaleString() + ' [' + t.status + ']';
+  document.getElementById('editTicketInfo').innerText = t.name + '様 ' + ticketLabel(t) + ' (' + t.id + ')\n現在残高: ¥' + t.balance.toLocaleString() + ' / 当初: ¥' + t.initialAmount.toLocaleString() + ' [' + t.status + ']\n暗証番号: ' + (t.locked ? 'ロック中（再設定で解除）' : (t.hasPin ? '設定済み' : '未設定'));
   document.getElementById('editTicketPin').value = '';
   document.getElementById('editTicketBalance').value = t.balance;
+  document.getElementById('editTicketNewPin').value = '';
+  document.getElementById('editTicketPurpose').value = t.purpose || '';
   document.getElementById('editTicketModal').classList.remove('hidden');
 }
 
@@ -1126,23 +1176,30 @@ function executeEditTicket(action) {
   if (!editingTicket) return;
   const pin = document.getElementById('editTicketPin').value;
   const bal = document.getElementById('editTicketBalance').value;
-  if (!pin) { showToast('暗証番号を入力してください'); return; }
+  const newPin = document.getElementById('editTicketNewPin').value.trim();
+  const purpose = document.getElementById('editTicketPurpose').value.trim();
+  if (!pin) { showToast('管理者の暗証番号を入力してください'); return; }
   if (action === 'balance' && bal === '') { showToast('残高を入力してください'); return; }
-  const msg = action === 'void'
-    ? editingTicket.name + '様のチケットを取り消します。よろしいですか？'
-    : editingTicket.name + '様の残高を ¥' + editingTicket.balance.toLocaleString() + ' → ¥' + Number(bal).toLocaleString() + ' にします。よろしいですか？';
+  if (action === 'balance' && Number(bal) > 50000) { showToast('チケット1枚の上限は ¥50,000 です'); return; }
+  if (action === 'pin' && newPin && !/^[0-9]{4}$/.test(newPin)) { showToast('お客様の暗証番号は数字4桁です'); return; }
+  if (action === 'purpose' && !purpose) { showToast('用途を入力してください'); return; }
+  const who = editingTicket.name + '様 ' + ticketLabel(editingTicket);
+  const msg = action === 'void' ? who + ' を取り消します。よろしいですか？'
+    : action === 'pin' ? who + ' の暗証番号を' + (newPin ? '入力した番号' : '電話番号の下4桁') + 'に設定します。よろしいですか？'
+    : action === 'purpose' ? who + ' の用途を「' + purpose + '」に変更します。よろしいですか？'
+    : who + ' の残高を ¥' + editingTicket.balance.toLocaleString() + ' → ¥' + Number(bal).toLocaleString() + ' にします。よろしいですか？';
   if (!window.confirm(msg)) return;
   showLoadingMask('チケット修正中...');
   gsRun().withSuccessHandler(res => {
     hideLoadingMask();
     if (res && res.success) {
-      showToast(action === 'void' ? 'チケットを取り消しました' : '残高を修正しました（¥' + Number(res.balance).toLocaleString() + '）');
+      showToast(action === 'void' ? 'チケットを取り消しました' : action === 'pin' ? '暗証番号を設定しました' : action === 'purpose' ? '用途を変更しました' : '残高を修正しました（¥' + Number(res.balance).toLocaleString() + '）');
       closeModal('editTicketModal');
       loadMealTicketList();
     } else {
       showToast('エラー: ' + (res ? res.message : '修正失敗'));
     }
-  }).updateMealTicket(editingTicket.id, action, bal, editingTicket.balance, currentStaff, pin);
+  }).updateMealTicket(editingTicket.id, action, bal, editingTicket.balance, currentStaff, pin, { newPin: newPin, purpose: purpose });
 }
 
 function executeIssueTicket() {
@@ -1151,41 +1208,53 @@ function executeIssueTicket() {
   const phone = document.getElementById('newTckPhone').value.trim();
   const name = document.getElementById('newTckName').value.trim();
   const memo = document.getElementById('newTckMemo').value.trim();
+  const purpose = document.getElementById('newTckPurpose').value.trim();
+  const pin = document.getElementById('newTckPin').value.trim();
 
-  if (isNaN(amount) || amount <= 0 || !name) {
-    showToast('金額と顧客名を入力してください');
-    return;
-  }
+  if (isNaN(amount) || amount <= 0 || !name) { showToast('金額と顧客名を入力してください'); return; }
+  if (amount > 50000) { showToast('チケット1枚の上限は ¥50,000 です'); return; }
+  if (phone.replace(/[^0-9]/g, '').length < 10) { showToast('電話番号を全桁入力してください'); return; }
+  if (!purpose) { showToast('用途を入力してください（例：ランチ用）'); return; }
+  if (!/^[0-9]{4}$/.test(pin)) { showToast('暗証番号は数字4桁です'); return; }
+  if (!window.confirm(name + '様 ¥' + amount.toLocaleString() + '（' + purpose + '）を発行します。\n暗証番号「' + pin + '」をお客様に口頭で確認しましたか？')) return;
   showLoadingMask('チケット発行・売上登録中...');
   gsRun().withSuccessHandler(res => {
     hideLoadingMask();
     if (res.success) {
-      showToast(`チケット発行完了 (${res.ticketId})`);
+      showToast(`チケット発行完了：No.${res.number}（${res.purpose}）`);
       openMealTicketManageModal();
     } else {
       showToast('エラー: ' + res.message);
     }
-  }).issueMealTicketAndCheckout({ amount, phone, name, memo, staffName: currentStaff, paymentMethod: payMethod });
+  }).issueMealTicketAndCheckout({ amount, phone, name, memo, purpose, pin, staffName: currentStaff, paymentMethod: payMethod });
 }
 
+let targetConsumeTicket = null;
 function openConsumeTicketModal(t) {
   targetConsumeTicketId = t.id;
+  targetConsumeTicket = t;
   document.getElementById('consumeTicketInfo').innerHTML = `
-    <strong>${t.name}様 (${t.id})</strong><br>
+    <strong>${escTck(t.name)}様 ${escTck(ticketLabel(t))}</strong><br>
     現在残高: <span style="color:var(--accent); font-weight:900;">¥${t.balance.toLocaleString()}</span>
+    ${t.hasPin ? '' : '<br><span style="color:var(--danger); font-size:11px;">暗証番号未設定（管理者が「修正・取消」で設定してください）</span>'}
   `;
   document.getElementById('consumeAmountInput').value = '';
   document.getElementById('consumeNoteInput').value = 'ランチ代金充当';
+  const pinEl = document.getElementById('consumePinInput');
+  pinEl.value = '';
+  pinEl.style.display = t.hasPin ? '' : 'none';
   document.getElementById('consumeTicketModal').classList.remove('hidden');
 }
 
 function executeConsumeTicket() {
   const amt = Number(document.getElementById('consumeAmountInput').value);
   const note = document.getElementById('consumeNoteInput').value.trim();
+  const pin = document.getElementById('consumePinInput').value.trim();
   if (isNaN(amt) || amt <= 0) {
     showToast('有効な消化金額を入力してください');
     return;
   }
+  if (targetConsumeTicket && targetConsumeTicket.hasPin && !/^[0-9]{4}$/.test(pin)) { showToast('お客様の暗証番号（4桁）を入力してください'); return; }
   showLoadingMask('残高消化処理中...');
   gsRun().withSuccessHandler(res => {
     hideLoadingMask();
@@ -1196,7 +1265,7 @@ function executeConsumeTicket() {
     } else {
       showToast('エラー: ' + res.message);
     }
-  }).consumeMealTicket(targetConsumeTicketId, amt, currentStaff, note);
+  }).consumeMealTicket(targetConsumeTicketId, amt, currentStaff, note, true, pin);
 }
 
 function loadStaff() {
@@ -1437,7 +1506,9 @@ function showCheckoutTicket(query) {
       if (token !== tcTicketToken) return;
       if (res && res.found && res.tickets.length) {
         const t = res.tickets[0];
-        box.innerText = '🎫 ' + t.name + '様 チケット残高 ¥' + Number(t.balance).toLocaleString() + '（次の画面で「充当する」にチェック）';
+        const sum = res.tickets.reduce((a, x) => a + (Number(x.balance) || 0), 0);
+        box.innerText = '🎫 ' + t.name + '様 チケット' + res.tickets.length + '枚 ' + res.tickets.map(x => ticketLabel(x) + ' ¥' + Number(x.balance).toLocaleString()).join(' / ') +
+          (res.tickets.length > 1 ? '（合計 ¥' + sum.toLocaleString() + '）' : '') + '（次の画面で使うチケットにチェック）';
       } else {
         box.innerText = '🎫 有効なチケットは見つかりません（通信が不安定な場合も表示されます）';
       }
@@ -2328,13 +2399,13 @@ function openChangeCalcModal(phone, custName) {
   document.getElementById('ccTotalBill').innerText = '¥' + currentSubtotalAmount.toLocaleString();
   document.getElementById('ccTenderedInput').value = '';
   document.getElementById('ccChangeAmount').innerText = '¥0';
-  isTicketAppliedToCheckout = false;
-  appliedTicketObj = null;
+  selectedCheckoutTickets = [];
+  detectedCustomerActiveTickets = [];
 
   const banner = document.getElementById('activeTicketBanner');
   const details = document.getElementById('activeTicketDetails');
   banner.style.display = 'none';
-  document.getElementById('applyTicketCheckbox').checked = false;
+  details.innerHTML = '';
 
   const query = phone || custName;
   const myToken = ++ticketLookupToken;
@@ -2343,9 +2414,7 @@ function openChangeCalcModal(phone, custName) {
       if (myToken !== ticketLookupToken) return;
       if (res && res.found && res.tickets.length > 0) {
         detectedCustomerActiveTickets = res.tickets;
-        const t = res.tickets[0];
-        appliedTicketObj = t;
-        details.innerHTML = `<strong>${t.name}様 (${t.id})</strong> 残高: <strong>¥${t.balance.toLocaleString()}</strong>`;
+        renderCheckoutTicketChoices();
         banner.style.display = 'block';
       }
     }).getActiveTicketByCustomer(query);
@@ -2373,10 +2442,42 @@ function openChangeCalcModal(phone, custName) {
   calcModal.classList.remove('hidden');
 }
 
-function toggleTicketApply() {
-  const chk = document.getElementById('applyTicketCheckbox').checked;
-  isTicketAppliedToCheckout = chk;
+// 会計画面：使えるチケットを1枚ずつ（チェック＋暗証番号）並べる
+function renderCheckoutTicketChoices() {
+  const details = document.getElementById('activeTicketDetails');
+  details.innerHTML = '';
+  detectedCustomerActiveTickets.forEach(t => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; gap:6px; padding:6px 0; border-top:1px dashed var(--border);';
+    const locked = !!t.locked;
+    row.innerHTML = `
+      <label style="flex:1; ${locked ? 'opacity:.5;' : ''}">
+        <input type="checkbox" data-tck="${escTck(t.id)}" ${locked ? 'disabled' : ''}>
+        <strong>${escTck(ticketLabel(t) || t.id)}</strong> 残高 ¥${Number(t.balance).toLocaleString()}
+        ${locked ? '<span style="color:var(--danger);">🔒ロック中</span>' : (t.hasPin ? '' : '<span style="color:var(--danger); font-size:11px;">暗証番号未設定</span>')}
+        <span data-tck-amt="${escTck(t.id)}" style="color:var(--accent); font-weight:700; margin-left:4px;"></span>
+      </label>
+      ${t.hasPin && !locked ? `<input type="password" data-tck-pin="${escTck(t.id)}" class="pin-input" placeholder="暗証番号" maxlength="4" inputmode="numeric" style="width:90px; margin:0; padding:4px 8px;">` : ''}
+    `;
+    row.querySelector('input[type=checkbox]').onchange = (e) => toggleTicketApply(t, e.target.checked);
+    details.appendChild(row);
+  });
+}
+
+function toggleTicketApply(t, checked) {
+  selectedCheckoutTickets = selectedCheckoutTickets.filter(x => x.id !== t.id);
+  if (checked) selectedCheckoutTickets.push(t);
   recalcChange();
+}
+
+// チェックした順に、請求額を超えない範囲で各チケットから充当する額を決める
+function computeTicketAllocations(total) {
+  let left = total;
+  return selectedCheckoutTickets.map(t => {
+    const amt = Math.max(0, Math.min(left, Number(t.balance) || 0));
+    left -= amt;
+    return { ticket: t, amount: amt };
+  });
 }
 
 function recalcChange() {
@@ -2388,11 +2489,16 @@ function recalcChange() {
   const appliedRow = document.getElementById('ccTicketAppliedRow');
   const appliedAmtLabel = document.getElementById('ccTicketAppliedAmt');
 
-  if (isTicketAppliedToCheckout && appliedTicketObj) {
-    const bal = appliedTicketObj.balance || 0;
-    ticketAppliedAmt = Math.min(total, bal);
+  const allocs = computeTicketAllocations(total);
+  ticketAppliedAmt = allocs.reduce((a, x) => a + x.amount, 0);
+  document.querySelectorAll('[data-tck-amt]').forEach(el => { el.innerText = ''; });
+  allocs.forEach(a => {
+    const el = document.querySelector('[data-tck-amt="' + CSS.escape(a.ticket.id) + '"]');
+    if (el) el.innerText = a.amount > 0 ? '→ -¥' + a.amount.toLocaleString() : '→ 充当なし（請求額に達しています）';
+  });
+  if (allocs.length) {
     appliedRow.style.display = 'flex';
-    appliedAmtLabel.innerText = `-¥${ticketAppliedAmt.toLocaleString()} (${appliedTicketObj.id})`;
+    appliedAmtLabel.innerText = `-¥${ticketAppliedAmt.toLocaleString()} (${allocs.filter(a => a.amount > 0).map(a => ticketLabel(a.ticket) || a.ticket.id).join(' + ')})`;
   } else {
     appliedRow.style.display = 'none';
   }
@@ -2427,7 +2533,7 @@ function setExactTender() {
   const total = currentSubtotalAmount;
   const isSplit = currentPayMethod.includes('+');
   const otherPaid = isSplit ? Number(document.getElementById('ccOtherPaidInput').value || 0) : 0;
-  const ticketAppliedAmt = (isTicketAppliedToCheckout && appliedTicketObj) ? Math.min(total, appliedTicketObj.balance || 0) : 0;
+  const ticketAppliedAmt = computeTicketAllocations(total).reduce((a, x) => a + x.amount, 0);
   const remaining = Math.max(0, total - ticketAppliedAmt);
   const cashDue = Math.max(0, remaining - otherPaid);
 
@@ -2438,11 +2544,23 @@ function setExactTender() {
 function finalCommitCheckout() {
   if (checkoutInFlight || !currentCheckoutParams) return;
   // お食事券の充当はサーバー側で会計と同時に行う（会計失敗時に残高だけ減るのを防ぐ）
-  if (isTicketAppliedToCheckout && appliedTicketObj) {
-    const consumeAmt = Math.min(currentSubtotalAmount, appliedTicketObj.balance || 0);
-    currentCheckoutParams.ticketApplied = { ticketId: appliedTicketObj.id, amount: consumeAmt };
+  // 複数枚の充当に対応：チェックした順に [{ticketId, amount, pin}] を送る（暗証番号はサーバーで確認）
+  delete currentCheckoutParams.ticketApplied;
+  const allocs = computeTicketAllocations(currentSubtotalAmount).filter(a => a.amount > 0);
+  if (allocs.length) {
+    const list = [];
+    for (const a of allocs) {
+      let pin = '';
+      if (a.ticket.hasPin) {
+        const el = document.querySelector('[data-tck-pin="' + CSS.escape(a.ticket.id) + '"]');
+        pin = el ? el.value.trim() : '';
+        if (!/^[0-9]{4}$/.test(pin)) { showToast((ticketLabel(a.ticket) || 'チケット') + ' の暗証番号（4桁）を入力してください'); return; }
+      }
+      list.push({ ticketId: a.ticket.id, amount: a.amount, pin: pin });
+    }
+    currentCheckoutParams.ticketsApplied = list;
   } else {
-    delete currentCheckoutParams.ticketApplied;
+    delete currentCheckoutParams.ticketsApplied;
   }
   proceedCommitCall();
 }
@@ -2471,7 +2589,7 @@ function proceedCommitCall() {
 
       closeModal('changeCalcModal');
       let msg = `¥${res.total.toLocaleString()} の会計完了（${currentCheckoutParams.paymentMethod}）`;
-      if (res.ticketAmount > 0) msg += ` / お食事券 ¥${Number(res.ticketAmount).toLocaleString()} 充当`;
+      if (res.ticketAmount > 0) msg += ` / お食事券 ¥${Number(res.ticketAmount).toLocaleString()} 充当` + ((res.ticketUses && res.ticketUses.length > 1) ? `（${res.ticketUses.length}枚）` : '');
       showToast(msg);
       JCSfx.play('pay');
       if (res.ticketNote) setTimeout(() => showToast('注意: チケット充当はできませんでした（' + res.ticketNote + '）'), 2600);

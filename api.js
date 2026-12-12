@@ -406,7 +406,8 @@ var JCPOS = (function () {
       }
 
       // お食事券の充当はオンラインの時だけ（残高の二重消化を防ぐため、サーバーで会計と同時に処理）
-      if (p.ticketApplied) {
+      // 複数枚の充当（ticketsApplied）と、古い画面の1枚充当（ticketApplied）のどちらも対象
+      if (p.ticketApplied || (p.ticketsApplied && p.ticketsApplied.length)) {
         return requireFlushed('チケット充当').then(function () {
           return serial(function () {
             return api('processTableSplitCheckout', [p], 120000);
@@ -414,16 +415,17 @@ var JCPOS = (function () {
         }).then(function (res) {
           if (res && res.success) {
             if (res.duplicate) res.total = total;
-            return fetchSnapshot().then(function () { fireSynced(); return remainingResult({ total: res.total, recordedAmount: res.recordedAmount, ticketAmount: res.ticketAmount, ticketNote: res.ticketNote }); });
+            return fetchSnapshot().then(function () { fireSynced(); return remainingResult({ total: res.total, recordedAmount: res.recordedAmount, ticketAmount: res.ticketAmount, ticketUses: res.ticketUses || [], ticketNote: res.ticketNote }); });
           }
           return res;
         }, function (e) {
-          if (e.offline) return { success: false, message: 'オフラインのため、お食事券の充当はできません。「チケット残高を充当する」のチェックを外して会計するか、通信が戻ってからもう一度お試しください' };
+          if (e.offline) return { success: false, message: 'オフラインのため、お食事券の充当はできません。チケットのチェックを外して会計するか、通信が戻ってからもう一度お試しください' };
           return { success: false, message: e.message };
         });
       }
 
       delete p.ticketApplied;
+      delete p.ticketsApplied;
       var op = { qid: uuid(), type: 'checkout', params: p, at: p.clientAt };
       return submit(op).then(function (r) {
         if (!r.ok) {
@@ -467,7 +469,7 @@ var JCPOS = (function () {
   };
 
   var LABELS = {
-    getMealTickets: 'チケットの検索', issueMealTicketAndCheckout: 'チケットの発行', consumeMealTicket: 'チケットの消化', updateMealTicket: 'チケットの修正・取消', saveTableCustomer: '顧客情報の保存', setAdminAccount: '管理者の設定',
+    getMealTickets: 'チケットの検索', issueMealTicketAndCheckout: 'チケットの発行', consumeMealTicket: 'チケットの消化', getTicketSlotsForCustomer: 'チケットの確認', verifyTicketPin: 'チケットの暗証番号確認', updateMealTicket: 'チケットの修正・取消', saveTableCustomer: '顧客情報の保存', setAdminAccount: '管理者の設定',
     verifyAdminPin: '顧客管理', getCustomerList: '顧客管理', registerNewCustomer: '顧客の新規登録',
     getSalesAnalytics: '売上分析', getDayParties: '組別明細', linkCheckoutCustomer: '顧客の紐付け', getCustomerHistory: '来店履歴', saveCustomerProfile: '顧客の特徴の保存', addVisitNote: '来店メモの追加', updateVisitNote: '来店メモの編集', saveCourseRecord: 'コース料理の保存', updateTablePeopleCount: '人数の変更', getCheckoutsByDate: '会計の取消・修正', cancelCheckout: '会計の取消',
     updateCheckoutFields: '会計の修正', getCheckoutDetails: '会計の修正', updateCheckoutDetailItem: '会計の修正',
