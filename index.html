@@ -1777,6 +1777,13 @@ function loadMenuList() {
     .getMenuList();
 }
 
+// メニューマスタの「有効」「売り切れ」列で、注文画面に出すかを決める（空欄は販売中扱い）
+function isMenuOnSale(m) {
+  return String(m['有効']).toUpperCase() !== 'FALSE' &&
+         String(m['売り切れ']).toUpperCase() !== 'TRUE' &&
+         String(m['状態'] || '') !== '売切';
+}
+
 function renderMenu() {
   const grid = document.getElementById('menuGrid');
   grid.innerHTML = '';
@@ -1790,8 +1797,7 @@ function renderMenu() {
     const mType = String(m['区分'] || '');
     const cat = String(m['カテゴリ'] || '');
     const name = String(m['メニュー名'] || '');
-    const status = String(m['状態'] || '有効');
-    if (status === '売切') return false;
+    if (!isMenuOnSale(m)) return false;
 
     // v83: ドリンクタブはマスタのカテゴリ値（ランチドリンク / アルコール / ノンアルコール）に完全準拠
     if (currentMainCategory === 'ドリンク') {
@@ -3483,7 +3489,7 @@ function openSeasonModal() {
   container.innerHTML = '';
   allMenus.forEach(m => {
     const name = m['メニュー名'] || m['商品名'];
-    const isAvail = (m['状態'] || m['ステータス'] || '有効') !== '売切';
+    const isAvail = isMenuOnSale(m);
     const row = document.createElement('div');
     row.className = 'season-item-row';
     row.innerHTML = `
