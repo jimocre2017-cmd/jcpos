@@ -317,6 +317,7 @@ var JCPOS = (function () {
     getStaffList: function () { return cachedRead('getStaffList', [], 'jc_staff', ['髙橋']); },
     getCustomerLookupData: function () { return cachedRead('getCustomerLookupData', [], 'jc_custlookup', []); },
     getTodayReservations: function () { return cachedRead('getTodayReservations', [], 'jc_resv', []); },
+    getReservationsByDate: function (d) { return cachedRead('getReservationsByDate', [d], 'jc_resv_' + String(d).replace(/\D/g, ''), []); },
     getKitchenActiveOrders: function () { return cachedRead('getKitchenActiveOrders', [], 'jc_kitchen', {}); },
     getKitchenUrl: function () { return Promise.resolve('kitchen.html'); },
 
