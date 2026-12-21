@@ -317,6 +317,7 @@ var JCPOS = (function () {
     getStaffList: function () { return cachedRead('getStaffList', [], 'jc_staff', ['髙橋']); },
     getCustomerLookupData: function () { return cachedRead('getCustomerLookupData', [], 'jc_custlookup', []); },
     getTodayReservations: function () { return cachedRead('getTodayReservations', [], 'jc_resv', []); },
+    getUnbilledReservations: function (n) { return cachedRead('getUnbilledReservations', [n], 'jc_unbilled', { success: true, list: [] }); },
     getReservationsByDate: function (d) { return cachedRead('getReservationsByDate', [d], 'jc_resv_' + String(d).replace(/\D/g, ''), []); },
     getKitchenActiveOrders: function () { return cachedRead('getKitchenActiveOrders', [], 'jc_kitchen', {}); },
     getKitchenUrl: function () { return Promise.resolve('kitchen.html'); },
@@ -475,7 +476,7 @@ var JCPOS = (function () {
     getSalesAnalytics: '売上分析', getDayParties: '組別明細', linkCheckoutCustomer: '顧客の紐付け', getCustomerHistory: '来店履歴', saveCustomerProfile: '顧客の特徴の保存', addVisitNote: '来店メモの追加', updateVisitNote: '来店メモの編集', saveCourseRecord: 'コース料理の保存', updateTablePeopleCount: '人数の変更', getCheckoutsByDate: '会計の取消・修正', cancelCheckout: '会計の取消',
     updateCheckoutFields: '会計の修正', getCheckoutDetails: '会計の修正', updateCheckoutDetailItem: '会計の修正',
     getLostItems: '忘れ物管理', registerLostItem: '忘れ物の登録', updateLostItem: '忘れ物の更新', getLostItemPhoto: '忘れ物の写真', getLostItemOwnerCandidates: '忘れ物の持ち主候補',
-    toggleSeasonItemAvailability: '季節メニューの切替', processBackfillCheckout: '後入れ会計', setOrderItemsServed: '提供済の記録', markTableOrdersCompleted: '提供済の記録'
+    toggleSeasonItemAvailability: '季節メニューの切替', dismissUnbilledReservation: '会計なしの記録', processBackfillCheckout: '後入れ会計', setOrderItemsServed: '提供済の記録', markTableOrdersCompleted: '提供済の記録'
   };
 
   function call(fn, args) {
