@@ -574,17 +574,14 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
         <span>🎫 チケット充当額：</span>
         <strong id="ccTicketAppliedAmt">-¥0</strong>
       </div>
-      <div id="ccSplitPayRow" style="display:none; justify-content:space-between; align-items:center; margin-bottom:4px; font-size:12px; color:var(--ink-soft);">
-        <span id="ccSplitLabel">キャッシュレス等での支払額：</span>
-        <input type="number" id="ccOtherPaidInput" class="pin-input" style="width:100px; padding:4px 8px; margin:0; text-align:right;" placeholder="¥0" oninput="recalcChange()">
-      </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px dashed var(--border); padding-top:6px;">
+      <div id="ccSplitBox" style="display:none; border-top:1px dashed var(--border); padding-top:6px; margin-bottom:4px;"></div>
+      <div id="ccCashDueRow" style="display:flex; justify-content:space-between; align-items:center; border-top:1px dashed var(--border); padding-top:6px;">
         <span style="font-size:13px; font-weight:700;">現金お支払い残額：</span>
         <strong id="ccCashDue" style="font-size:20px; color:var(--accent);">¥0</strong>
       </div>
     </div>
 
-    <div style="margin-bottom:8px;">
+    <div id="ccTenderBox" style="margin-bottom:8px;">
       <span style="font-size:12px; font-weight:700; color:var(--ink-soft);">お預かり金額（現金）：</span>
       <input type="number" id="ccTenderedInput" class="pin-input" style="font-size:18px; font-weight:900; text-align:right;" placeholder="お預かり金額を入力" oninput="recalcChange()">
       <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-top:6px;">
@@ -595,7 +592,7 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
       </div>
     </div>
 
-    <div style="background:var(--accent-soft); border-radius:12px; padding:12px; text-align:center; margin-bottom:12px;">
+    <div id="ccChangeBox" style="background:var(--accent-soft); border-radius:12px; padding:12px; text-align:center; margin-bottom:12px;">
       <div style="font-size:12px; font-weight:700; color:var(--brown);">お釣り</div>
       <div id="ccChangeAmount" style="font-size:28px; font-weight:900; color:var(--brown);">¥0</div>
     </div>
@@ -713,18 +710,8 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
       <span id="tcSubtotal" style="font-size:20px; font-weight:900; color:var(--accent);">¥0</span>
     </div>
 
-    <div style="font-size:12px; color:var(--ink-soft); font-weight:700;">支払方法（単一・複合フル対応）</div>
-    <div class="pay-options" id="tcPayOptions">
-      <button type="button" class="active" data-pay="現金" onclick="selectPayMethod(this)">現金</button>
-      <button type="button" data-pay="クレジット" onclick="selectPayMethod(this)">クレジット</button>
-      <button type="button" data-pay="PayPay" onclick="selectPayMethod(this)">PayPay</button>
-      <button type="button" data-pay="OnPay" onclick="selectPayMethod(this)">OnPay</button>
-      <button type="button" data-pay="地域通貨" onclick="selectPayMethod(this)">地域通貨</button>
-      <button type="button" data-pay="PayPay+現金" onclick="selectPayMethod(this)">PayPay+現金</button>
-      <button type="button" data-pay="クレジット+現金" onclick="selectPayMethod(this)">クレカ+現金</button>
-      <button type="button" data-pay="地域通貨+現金" onclick="selectPayMethod(this)">地域+現金</button>
-      <button type="button" data-pay="PayPay+クレジット" onclick="selectPayMethod(this)">PayPay+クレカ</button>
-    </div>
+    <div style="font-size:12px; color:var(--ink-soft); font-weight:700;">支払方法（どの組み合わせでも併用できます）</div>
+    <div class="pay-options" id="tcPayOptions"></div>
 
     <button type="button" id="tcExecuteBtn" class="checkout-btn" style="margin-top:14px;" onclick="onProceedToCheckout()" disabled>
       お会計・お釣り計算へ進む
@@ -806,6 +793,7 @@ border-radius: 6px; padding: 6px 10px; cursor: pointer; font-weight: 700; flex-s
 <div style="font-size:12px; font-weight:700; color:var(--brown); margin-bottom:4px;">打ち間違いの修正（上の暗証番号を入力）</div>
 <div style="font-size:11px; color:var(--ink-soft);">支払方法</div>
 <div class="pay-options" id="editPayOptions"></div>
+<div id="editPayAmounts" style="display:none; margin-top:6px;"></div>
 <div style="display:flex; align-items:center; gap:6px; margin-top:6px;">
 <span style="font-size:12px; color:var(--ink-soft);">人数:</span>
 <input type="number" id="editPeopleInput" class="pin-input" style="width:90px; margin:0;" min="0" inputmode="numeric">
@@ -2326,17 +2314,140 @@ function adjustSplitQty(orderId, delta) {
   renderSplitItems();
 }
 
-function selectPayMethod(btn) {
-  document.querySelectorAll('#tcPayOptions button').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  currentPayMethod = btn.getAttribute('data-pay');
+// ---- 支払方法の選択（単独／併用）と、併用した時の金額の内訳 ----
+const PAY_METHODS = ['現金', 'クレジット', 'PayPay', 'OnPay', '地域通貨'];
+// 併用の並び順。いちばん後ろの方法が「残り全部」になる（現金があれば必ず現金が残り）
+const PAY_ORDER = ['地域通貨', 'PayPay', 'OnPay', 'クレジット', '現金'];
+const payMultiOn = {};
+function payParts(v) { return String(v || '').split('+').map(s => s.trim()).filter(Boolean); }
+function joinPay(list) { return list.slice().sort((a, b) => PAY_ORDER.indexOf(a) - PAY_ORDER.indexOf(b)).join('+'); }
+
+// 支払方法ボタンを描く。「併用する」を押すと、使う方法を何個でも選べる
+function renderPayPicker(boxId, value, onPick) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const parts = payParts(value);
+  if (parts.length > 1) payMultiOn[boxId] = true;
+  const multi = !!payMultiOn[boxId];
+  box.innerHTML = '';
+  PAY_METHODS.concat(parts.filter(p => PAY_METHODS.indexOf(p) === -1)).forEach(p => {
+    const on = parts.indexOf(p) !== -1;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-pay', p);
+    b.innerText = (multi && on ? '✓ ' : '') + p;
+    if (on) b.className = 'active';
+    b.onclick = () => {
+      if (!multi) onPick(p);
+      else if (!on) onPick(joinPay(parts.concat(p)));
+      else if (parts.length > 1) onPick(joinPay(parts.filter(x => x !== p)));
+    };
+    box.appendChild(b);
+  });
+  const t = document.createElement('button');
+  t.type = 'button';
+  t.setAttribute('data-pay-multi', '1');
+  t.style.flex = '1 1 100%';
+  t.style.borderStyle = 'dashed';
+  t.innerText = multi ? '併用中：使う方法をすべてタップ（ここを押すと1つに戻す）' : '＋ 併用する（2つ以上で支払う）';
+  t.onclick = () => { payMultiOn[boxId] = !multi; onPick(multi ? parts[0] : value); };
+  box.appendChild(t);
+}
+
+// 併用の金額欄を描く。最後の方法は「残り」を自動計算する
+function renderPayAmounts(boxId, value, getTotal, initial, onChange) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const parts = payParts(value);
+  box._pay = { parts: parts, getTotal: getTotal };
+  box.innerHTML = '';
+  box.style.display = parts.length > 1 ? 'block' : 'none';
+  if (parts.length < 2) return;
+  parts.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin:4px 0; font-size:13px;';
+    const label = document.createElement('span');
+    label.innerText = p + 'での支払額：';
+    row.appendChild(label);
+    if (i < parts.length - 1) {
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = '0';
+      inp.setAttribute('inputmode', 'numeric');
+      inp.setAttribute('data-pay-amt', p);
+      inp.className = 'pin-input';
+      inp.style.cssText = 'width:120px; padding:6px 8px; margin:0; text-align:right; font-weight:700;';
+      inp.placeholder = '金額';
+      if (initial && initial[p]) inp.value = initial[p];
+      inp.oninput = () => { refreshPayAmounts(boxId); if (onChange) onChange(payAmountInputs(boxId)); };
+      row.appendChild(inp);
+    } else {
+      const rest = document.createElement('strong');
+      rest.setAttribute('data-pay-rest', '1');
+      rest.style.fontSize = '16px';
+      row.appendChild(rest);
+    }
+    box.appendChild(row);
+  });
+  const err = document.createElement('div');
+  err.setAttribute('data-pay-err', '1');
+  err.style.cssText = 'font-size:11px; color:var(--danger); text-align:right;';
+  box.appendChild(err);
+  refreshPayAmounts(boxId);
+}
+function payAmountInputs(boxId) {
+  const out = {};
+  document.querySelectorAll('#' + boxId + ' [data-pay-amt]').forEach(el => { out[el.getAttribute('data-pay-amt')] = el.value; });
+  return out;
+}
+// 戻り値 { parts:[{method, amount}], rest:残りの額, error:入力の不備, blank:金額が1つも入っていない }
+function readPayAmounts(boxId) {
+  const box = document.getElementById(boxId);
+  const st = box && box._pay;
+  if (!st) return { parts: [], rest: 0, error: '', blank: true };
+  const total = Math.max(0, Number(st.getTotal()) || 0);
+  if (st.parts.length < 2) return { parts: total > 0 ? [{ method: st.parts[0], amount: total }] : [], rest: total, error: '', blank: true };
+  if (total === 0) return { parts: [], rest: 0, error: '', blank: true };
+  const vals = payAmountInputs(boxId);
+  let sum = 0, error = '', blank = true;
+  const parts = st.parts.slice(0, -1).map(m => {
+    const raw = String(vals[m] === undefined ? '' : vals[m]).trim();
+    const n = Number(raw);
+    if (raw !== '') blank = false;
+    if (raw === '' || !(n > 0) || Math.floor(n) !== n) { error = error || (m + 'の金額を入れてください'); return { method: m, amount: 0 }; }
+    sum += n;
+    return { method: m, amount: n };
+  });
+  if (sum > total) error = '内訳の合計が請求額を ¥' + (sum - total).toLocaleString() + ' 超えています';
+  const rest = Math.max(0, total - sum);
+  parts.push({ method: st.parts[st.parts.length - 1], amount: rest });
+  return { parts: parts.filter(x => x.amount > 0), rest: rest, error: error, blank: blank };
+}
+function refreshPayAmounts(boxId) {
+  const box = document.getElementById(boxId);
+  if (!box || !box._pay || box._pay.parts.length < 2) return;
+  const r = readPayAmounts(boxId);
+  box.querySelector('[data-pay-rest]').innerText = '残り ¥' + r.rest.toLocaleString();
+  box.querySelector('[data-pay-err]').innerText = r.error;
+}
+function payBreakdownText(parts) { return parts.map(x => x.method + ' ¥' + Number(x.amount).toLocaleString()).join(' ＋ '); }
+// 「地域通貨:3000+PayPay:2480」→ { 地域通貨: 3000, PayPay: 2480 }
+function parsePayBreakdown(text) {
+  const out = {};
+  String(text || '').split('+').forEach(s => { const m = s.match(/^(.+):(\d+)$/); if (m) out[m[1].trim()] = Number(m[2]); });
+  return out;
+}
+
+function pickCheckoutPay(v) {
+  currentPayMethod = v;
+  renderPayPicker('tcPayOptions', currentPayMethod, pickCheckoutPay);
 }
 
 function resetPayOptionsUI() {
-  document.querySelectorAll('#tcPayOptions button').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-pay') === '現金');
-  });
+  payMultiOn.tcPayOptions = false;
+  pickCheckoutPay(currentPayMethod);
 }
+
 
 let peopleCountChecked = false;
 let checkoutResCache = [];
@@ -2422,6 +2533,8 @@ function onProceedToCheckout() {
   openChangeCalcModal(phone, (sei + ' ' + mei).trim());
 }
 
+let ccRemaining = 0;  // チケット充当後の請求額
+let ccCashDueAmt = 0; // そのうち現金でもらう額
 function openChangeCalcModal(phone, custName) {
   document.getElementById('ccTotalBill').innerText = '¥' + currentSubtotalAmount.toLocaleString();
   document.getElementById('ccTenderedInput').value = '';
@@ -2447,21 +2560,13 @@ function openChangeCalcModal(phone, custName) {
     }).getActiveTicketByCustomer(query);
   }
 
-  const isSplit = currentPayMethod.includes('+');
-  const splitRow = document.getElementById('ccSplitPayRow');
-  const otherInput = document.getElementById('ccOtherPaidInput');
-  const splitLabel = document.getElementById('ccSplitLabel');
-
-  if (isSplit) {
-    splitRow.style.display = 'flex';
-    const primaryPart = currentPayMethod.split('+')[0];
-    splitLabel.innerText = `${primaryPart}での支払額：`;
-    otherInput.value = '';
-  } else {
-    splitRow.style.display = 'none';
-    splitLabel.innerText = 'キャッシュレス等での支払額：';
-    otherInput.value = '0';
-  }
+  // 現金を使わない会計では、お預かり・お釣りの欄を出さない
+  const usesCash = payParts(currentPayMethod).indexOf('現金') !== -1;
+  document.getElementById('ccCashDueRow').style.display = usesCash ? 'flex' : 'none';
+  document.getElementById('ccTenderBox').style.display = usesCash ? 'block' : 'none';
+  document.getElementById('ccChangeBox').style.display = usesCash ? 'block' : 'none';
+  ccRemaining = currentSubtotalAmount;
+  renderPayAmounts('ccSplitBox', currentPayMethod, () => ccRemaining, null, recalcChange);
 
   checkoutInFlight = false;
   recalcChange();
@@ -2509,8 +2614,6 @@ function computeTicketAllocations(total) {
 
 function recalcChange() {
   const total = currentSubtotalAmount;
-  const isSplit = currentPayMethod.includes('+');
-  const otherPaid = isSplit ? Number(document.getElementById('ccOtherPaidInput').value || 0) : 0;
 
   let ticketAppliedAmt = 0;
   const appliedRow = document.getElementById('ccTicketAppliedRow');
@@ -2531,7 +2634,11 @@ function recalcChange() {
   }
 
   const remainingAfterTicket = Math.max(0, total - ticketAppliedAmt);
-  const cashDue = Math.max(0, remainingAfterTicket - otherPaid);
+  ccRemaining = remainingAfterTicket;
+  refreshPayAmounts('ccSplitBox');
+  const split = readPayAmounts('ccSplitBox');
+  const cashDue = payParts(currentPayMethod).indexOf('現金') !== -1 ? split.rest : 0;
+  ccCashDueAmt = cashDue;
   document.getElementById('ccCashDue').innerText = '¥' + cashDue.toLocaleString();
 
   const tendered = Number(document.getElementById('ccTenderedInput').value || 0);
@@ -2547,6 +2654,7 @@ function recalcChange() {
     changeElem.style.color = 'var(--danger)';
     document.getElementById('ccConfirmCheckoutBtn').disabled = true;
   }
+  if (split.error) document.getElementById('ccConfirmCheckoutBtn').disabled = true;
 }
 
 function quickAddTender(amount) {
@@ -2557,14 +2665,8 @@ function quickAddTender(amount) {
 }
 
 function setExactTender() {
-  const total = currentSubtotalAmount;
-  const isSplit = currentPayMethod.includes('+');
-  const otherPaid = isSplit ? Number(document.getElementById('ccOtherPaidInput').value || 0) : 0;
-  const ticketAppliedAmt = computeTicketAllocations(total).reduce((a, x) => a + x.amount, 0);
-  const remaining = Math.max(0, total - ticketAppliedAmt);
-  const cashDue = Math.max(0, remaining - otherPaid);
-
-  document.getElementById('ccTenderedInput').value = cashDue;
+  recalcChange();
+  document.getElementById('ccTenderedInput').value = ccCashDueAmt;
   recalcChange();
 }
 
@@ -2593,6 +2695,11 @@ function finalCommitCheckout() {
 }
 
 function proceedCommitCall() {
+  const split = readPayAmounts('ccSplitBox');
+  if (split.error) { showToast(split.error); return; }
+  // 併用した時だけ、方法ごとの金額をサーバーへ渡す
+  if (payParts(currentPayMethod).length > 1 && split.parts.length) currentCheckoutParams.paymentBreakdown = split.parts;
+  else delete currentCheckoutParams.paymentBreakdown;
   checkoutInFlight = true;
   const confirmBtn = document.getElementById('ccConfirmCheckoutBtn');
   if (confirmBtn) confirmBtn.disabled = true;
@@ -2615,7 +2722,7 @@ function proceedCommitCall() {
       }
 
       closeModal('changeCalcModal');
-      let msg = `¥${res.total.toLocaleString()} の会計完了（${currentCheckoutParams.paymentMethod}）`;
+      let msg = `¥${res.total.toLocaleString()} の会計完了（${currentCheckoutParams.paymentBreakdown ? payBreakdownText(currentCheckoutParams.paymentBreakdown) : currentCheckoutParams.paymentMethod}）`;
       if (res.ticketAmount > 0) msg += ` / お食事券 ¥${Number(res.ticketAmount).toLocaleString()} 充当` + ((res.ticketUses && res.ticketUses.length > 1) ? `（${res.ticketUses.length}枚）` : '');
       showToast(msg);
       JCSfx.play('pay');
@@ -3587,7 +3694,7 @@ function renderCancelList(list) {
     const tblLabel = formatTableName(String(c.table));
     item.innerHTML = `
       <div>
-        <strong>${c.time} ¥${Number(c.total).toLocaleString()}</strong> (${c.paymentMethod})
+        <strong>${c.time} ¥${Number(c.total).toLocaleString()}</strong> (${c.payLabel || c.paymentMethod})
         <div style="font-size:11px; color:var(--ink-soft);">${tblLabel} / ${c.mealType} / ${c.people}名 / ${c.checkoutId}</div>
       </div>
       <span class="status-badge ${c.status === '取消' ? 'canceled' : ''}">${c.status}</span>
@@ -3740,11 +3847,16 @@ function executeEditCheckoutDetail(target, name, qty, priceRaw) {
     .updateCheckoutDetailItem(target.checkoutId, target.rowIndex, name, qty, priceRaw, pin);
 }
 // ---- 会計済みの支払方法・人数の修正 ----
-const EDIT_PAY_CHOICES = ['現金', 'クレジット', 'PayPay', 'OnPay', '地域通貨', 'PayPay+現金', 'クレジット+現金', '地域通貨+現金', 'PayPay+クレジット'];
 let editPayMethod = '';
+let editPayOrig = '';
+let editPayTotal = 0;
+let editPayAmts = {};
 function prepareCheckoutEditArea(c) {
   loadCheckoutDetailsForEdit(c.checkoutId);
-  editPayMethod = c.paymentMethod || '現金';
+  editPayMethod = editPayOrig = c.paymentMethod || '現金';
+  editPayTotal = Number(c.total) || 0;
+  editPayAmts = parsePayBreakdown(c.paymentBreakdown);
+  payMultiOn.editPayOptions = false;
   document.getElementById('editPeopleInput').value = (c.people !== undefined && c.people !== null) ? c.people : '';
   window.editOrigDate = c.date || '';
   window.editOrigTime = String(c.time || '').slice(0, 5);
@@ -3753,19 +3865,8 @@ function prepareCheckoutEditArea(c) {
   renderEditPayOptions();
 }
 function renderEditPayOptions() {
-  const box = document.getElementById('editPayOptions');
-  if (!box) return;
-  box.innerHTML = '';
-  const choices = EDIT_PAY_CHOICES.slice();
-  if (editPayMethod && choices.indexOf(editPayMethod) === -1) choices.unshift(editPayMethod);
-  choices.forEach(function (p) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.innerText = p;
-    if (p === editPayMethod) b.className = 'active';
-    b.onclick = function () { editPayMethod = p; renderEditPayOptions(); };
-    box.appendChild(b);
-  });
+  renderPayPicker('editPayOptions', editPayMethod, function (v) { editPayMethod = v; renderEditPayOptions(); });
+  renderPayAmounts('editPayAmounts', editPayMethod, function () { return editPayTotal; }, editPayAmts, function (v) { editPayAmts = v; });
 }
 function executeUpdateCheckout() {
   if (!cancelCheckoutTarget) { showToast('修正する会計を選択してください'); return; }
@@ -3773,6 +3874,14 @@ function executeUpdateCheckout() {
   if (!pin) { showToast('暗証番号を入力してください'); return; }
   const ppl = document.getElementById('editPeopleInput').value;
   const editChanges = { paymentMethod: editPayMethod, peopleCount: ppl };
+  if (payParts(editPayMethod).length > 1) {
+    const sp = readPayAmounts('editPayAmounts');
+    // 内訳の記録が無い昔の併用会計は、支払方法を変えないなら金額を空のまま（人数・日時だけ）直せる
+    if (!(sp.blank && editPayMethod === editPayOrig)) {
+      if (sp.error) { showToast(sp.error); return; }
+      editChanges.paymentBreakdown = sp.parts;
+    }
+  }
   const nd = document.getElementById('editDateInput').value;
   const nt = document.getElementById('editTimeInput').value;
   if (nd && (nd !== window.editOrigDate || nt !== window.editOrigTime)) {
@@ -4105,7 +4214,8 @@ window.openKitchenView = function () { location.href = 'kitchen.html'; };
 
     <div class="bf-step">
       <div class="bf-step-title">⑥ 会計</div>
-      <div class="bf-row" id="bfPayChips"></div>
+      <div class="pay-options" id="bfPayChips" style="margin-top:0;"></div>
+      <div id="bfPayAmounts" style="display:none; margin-top:6px;"></div>
       <div class="bf-row" style="margin-top:8px;">
         <span style="font-size:12px;">区分</span>
         <select id="bfSection" class="bf-input">
@@ -4124,7 +4234,6 @@ window.openKitchenView = function () { location.href = 'kitchen.html'; };
 
 <script>
 const BF_TABLES = ['1', '2', '3', '4', '5', '6', 'C1', 'C2', '2F', 'TO'];
-const BF_PAYS = ['現金', 'PayPay', 'クレジット', 'OnPay', '地域通貨'];
 let bfState = null;
 
 function bfEsc(s) {
@@ -4133,6 +4242,7 @@ function bfEsc(s) {
 function bfPad(n) { return ('0' + n).slice(-2); }
 
 function openBackfillModal() {
+  payMultiOn.bfPayChips = false;
   bfState = { customer: null, people: 1, table: '', pay: '現金', cart: [], secFilter: '', catFilter: '', requestId: newRequestId() };
   document.getElementById('bfFreeName').value = '';
   document.getElementById('bfFreePrice').value = '';
@@ -4265,10 +4375,11 @@ function bfRenderChips() {
   tc.innerHTML = BF_TABLES.map(t => `<span class="bf-chip ${bfState.table === t ? 'on' : ''}" data-t="${t}">${t === 'TO' ? 'TO(テイクアウト)' : t}</span>`).join('');
   tc.querySelectorAll('.bf-chip').forEach(el => el.onclick = () => { bfState.table = el.dataset.t; bfRenderChips(); });
 
-  const yc = document.getElementById('bfPayChips');
-  yc.innerHTML = BF_PAYS.map(p => `<span class="bf-chip ${bfState.pay === p ? 'on' : ''}" data-p="${p}">${p}</span>`).join('');
-  yc.querySelectorAll('.bf-chip').forEach(el => el.onclick = () => { bfState.pay = el.dataset.p; bfRenderChips(); });
+  renderPayPicker('bfPayChips', bfState.pay, v => { bfState.pay = v; bfRenderChips(); });
+  renderPayAmounts('bfPayAmounts', bfState.pay, bfCartTotal, bfState.payAmts, v => { bfState.payAmts = v; });
 }
+
+function bfCartTotal() { return bfState.cart.reduce((s, c) => s + c.price * c.qty, 0); }
 
 function bfActiveMenus() {
   return (allMenus || []).filter(m => String(m['メニュー名'] || '') && String(m['有効']).toUpperCase() !== 'FALSE');
@@ -4342,7 +4453,8 @@ function bfRenderCart() {
   box.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const i = Number(b.dataset.dec); bfState.cart[i].qty--; if (bfState.cart[i].qty <= 0) bfState.cart.splice(i, 1); bfRenderCart(); });
   box.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { bfState.cart[Number(b.dataset.inc)].qty++; bfRenderCart(); });
   box.querySelectorAll('[data-price]').forEach(inp => inp.onchange = () => { bfState.cart[Number(inp.dataset.price)].price = Math.max(0, Math.round(Number(inp.value) || 0)); bfRenderCart(); });
-  document.getElementById('bfTotal').innerText = bfState.cart.reduce((s, c) => s + c.price * c.qty, 0).toLocaleString();
+  document.getElementById('bfTotal').innerText = bfCartTotal().toLocaleString();
+  refreshPayAmounts('bfPayAmounts');
 }
 
 function bfSubmit() {
@@ -4352,9 +4464,11 @@ function bfSubmit() {
   if (!bfState.table) { showToast('テーブルを選んでください'); return; }
   if (!bfState.cart.length) { showToast('商品を追加してください'); return; }
   const total = bfState.cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const bfSplit = payParts(bfState.pay).length > 1 ? readPayAmounts('bfPayAmounts') : null;
+  if (bfSplit && bfSplit.error) { showToast(bfSplit.error); return; }
   const custLabel = bfState.customer ? bfState.customer.name + ' 様' : 'ウォークイン';
   const lines = bfState.cart.map(c => `・${c.name} ×${c.qty}　¥${(c.price * c.qty).toLocaleString()}`).join('\n');
-  const msg = `以下の内容で後入れ会計を記録します。\n\n${date.replace(/-/g, '/')} ${time}\n${custLabel} / ${bfState.people}名 / ${bfState.table}卓\n${lines}\n合計 ¥${total.toLocaleString()}（${bfState.pay}）`;
+  const msg = `以下の内容で後入れ会計を記録します。\n\n${date.replace(/-/g, '/')} ${time}\n${custLabel} / ${bfState.people}名 / ${bfState.table}卓\n${lines}\n合計 ¥${total.toLocaleString()}（${bfSplit ? payBreakdownText(bfSplit.parts) : bfState.pay}）`;
   bfConfirm(msg, () => {
     const btn = document.getElementById('bfSubmitBtn');
     btn.disabled = true;
@@ -4377,6 +4491,7 @@ function bfSubmit() {
       tableId: bfState.table,
       items: bfState.cart,
       payMethod: bfState.pay,
+      paymentBreakdown: bfSplit ? bfSplit.parts : null,
       section: document.getElementById('bfSection').value,
       staff: document.getElementById('bfStaff').value
     });
