@@ -441,7 +441,7 @@ var JCPOS = (function () {
 
     getActiveTicketByCustomer: function (query) {
       return api('getActiveTicketByCustomer', [query], 8000).catch(function (e) {
-        if (e.offline) return { found: false, tickets: [] };
+        if (e.offline) return { found: false, tickets: [], offline: true };
         throw e;
       });
     },

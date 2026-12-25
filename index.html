@@ -4185,6 +4185,7 @@ window.openKitchenView = function () { location.href = 'kitchen.html'; };
       </div>
       <div id="bfCustSelected" class="bf-note" style="font-size:13px;font-weight:700;color:var(--ink);"></div>
       <div id="bfCustCands" class="bf-cands"></div>
+      <div id="bfTicketBox" style="display:none; margin-top:8px; padding:10px; border:1px solid var(--accent); border-radius:10px; background:var(--accent-soft); font-size:12px;"></div>
     </div>
 
     <div class="bf-step">
@@ -4216,6 +4217,7 @@ window.openKitchenView = function () { location.href = 'kitchen.html'; };
       <div class="bf-step-title">⑥ 会計</div>
       <div class="pay-options" id="bfPayChips" style="margin-top:0;"></div>
       <div id="bfPayAmounts" style="display:none; margin-top:6px;"></div>
+      <div id="bfTicketSummary" style="display:none; margin-top:6px; font-size:13px; font-weight:800; color:var(--accent);"></div>
       <div class="bf-row" style="margin-top:8px;">
         <span style="font-size:12px;">区分</span>
         <select id="bfSection" class="bf-input">
@@ -4322,6 +4324,7 @@ function bfPickReservation(i, el) {
   document.getElementById('bfWalkinChip').classList.remove('on');
   document.getElementById('bfCustSelected').innerText = '選択中：' + name + ' 様（予約より）';
   document.getElementById('bfCustCands').innerHTML = '';
+  bfLoadTickets();
   bfState.people = Number(r.peopleCount) > 0 ? Number(r.peopleCount) : 1;
   if (!document.getElementById('bfTime').value && /^\d{1,2}:\d{2}$/.test(r.time || '')) document.getElementById('bfTime').value = ('0' + r.time).slice(-5);
   bfRenderChips();
@@ -4337,6 +4340,7 @@ function bfSetWalkin() {
   document.getElementById('bfCustSelected').innerText = '';
   document.getElementById('bfCustCands').innerHTML = '';
   document.getElementById('bfCustSearch').value = '';
+  bfLoadTickets();
 }
 
 function bfSearchCustomer() {
@@ -4360,6 +4364,7 @@ function bfSearchCustomer() {
       document.getElementById('bfWalkinChip').classList.remove('on');
       document.getElementById('bfCustSelected').innerText = '選択中：' + (c.name || '') + ' 様';
       box.innerHTML = '';
+      bfLoadTickets();
     };
   });
 }
@@ -4376,10 +4381,94 @@ function bfRenderChips() {
   tc.querySelectorAll('.bf-chip').forEach(el => el.onclick = () => { bfState.table = el.dataset.t; bfRenderChips(); });
 
   renderPayPicker('bfPayChips', bfState.pay, v => { bfState.pay = v; bfRenderChips(); });
-  renderPayAmounts('bfPayAmounts', bfState.pay, bfCartTotal, bfState.payAmts, v => { bfState.payAmts = v; });
+  renderPayAmounts('bfPayAmounts', bfState.pay, bfRemaining, bfState.payAmts, v => { bfState.payAmts = v; });
 }
 
 function bfCartTotal() { return bfState.cart.reduce((s, c) => s + c.price * c.qty, 0); }
+
+/* ---- 後入れ会計のお食事券（残高表示と充当） ---- */
+let bfTicketToken = 0;
+function bfLoadTickets() {
+  const token = ++bfTicketToken;
+  bfState.tickets = [];
+  bfState.tckSel = [];
+  const box = document.getElementById('bfTicketBox');
+  const c = bfState.customer;
+  bfRenderTicketSummary();
+  refreshPayAmounts('bfPayAmounts');
+  if (!c) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  // 予約の仮番号（店の電話）の時は名前で探す
+  const digits = String(c.phone || '').replace(/\D/g, '');
+  const query = (digits.length >= 9 && digits !== '0932934069') ? c.phone : c.name;
+  box.style.display = 'block';
+  if (!query) { box.innerHTML = '電話番号も名前も無いため、お食事券を探せません'; return; }
+  box.innerHTML = '🎫 お食事券の残高を確認中...';
+  const fail = msg => {
+    if (token !== bfTicketToken) return;
+    box.innerHTML = '<div style="color:var(--danger);">🎫 残高を確認できませんでした（' + escTck(msg) + '）</div><span class="bf-chip" onclick="bfLoadTickets()">もう一度確認</span>';
+  };
+  google.script.run
+    .withSuccessHandler(res => {
+      if (token !== bfTicketToken) return;
+      if (res && res.offline) { fail('オフラインです'); return; }
+      bfState.tickets = (res && res.tickets) || [];
+      bfRenderTickets();
+    })
+    .withFailureHandler(err => fail((err && err.message) || '通信エラー'))
+    .getActiveTicketByCustomer(query);
+}
+function bfRenderTickets() {
+  const box = document.getElementById('bfTicketBox');
+  const list = bfState.tickets;
+  if (!list.length) { box.innerHTML = '🎫 使えるお食事券はありません'; return; }
+  const sum = list.reduce((s, t) => s + (Number(t.balance) || 0), 0);
+  box.innerHTML = '<div style="font-weight:800; color:var(--brown);">🎫 お食事券の残高 ¥' + sum.toLocaleString() + '（' + list.length + '枚）</div>'
+    + '<div style="font-size:11px; color:var(--ink-soft);">使う券にチェック。残高は今の時点のものです。</div>';
+  list.forEach(t => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; gap:6px; padding:6px 0; border-top:1px dashed var(--border);';
+    const locked = !!t.locked;
+    row.innerHTML = `
+      <label style="flex:1; ${locked ? 'opacity:.5;' : ''}">
+        <input type="checkbox" ${locked ? 'disabled' : ''}>
+        <strong>${escTck(ticketLabel(t) || t.id)}</strong> 残高 ¥${Number(t.balance).toLocaleString()}
+        ${locked ? '<span style="color:var(--danger);">🔒ロック中</span>' : (t.hasPin ? '' : '<span style="color:var(--danger); font-size:11px;">暗証番号未設定</span>')}
+        <span data-bf-tck-amt="${escTck(t.id)}" style="color:var(--accent); font-weight:700; margin-left:4px;"></span>
+      </label>
+      ${t.hasPin && !locked ? `<input type="password" data-bf-tck-pin="${escTck(t.id)}" class="pin-input" placeholder="暗証番号" maxlength="4" inputmode="numeric" style="width:90px; margin:0; padding:4px 8px;">` : ''}
+    `;
+    row.querySelector('input[type=checkbox]').onchange = e => {
+      bfState.tckSel = bfState.tckSel.filter(x => x.id !== t.id);
+      if (e.target.checked) bfState.tckSel.push(t);
+      bfRenderTicketSummary();
+      refreshPayAmounts('bfPayAmounts');
+    };
+    box.appendChild(row);
+  });
+  bfRenderTicketSummary();
+}
+// チェックした順に、合計を超えない範囲で充当額を決める
+function bfTicketAllocs() {
+  let left = bfCartTotal();
+  return (bfState.tckSel || []).map(t => {
+    const amt = Math.max(0, Math.min(left, Number(t.balance) || 0));
+    left -= amt;
+    return { ticket: t, amount: amt };
+  });
+}
+function bfRemaining() { return bfCartTotal() - bfTicketAllocs().reduce((s, a) => s + a.amount, 0); }
+function bfRenderTicketSummary() {
+  const el = document.getElementById('bfTicketSummary');
+  const allocs = bfTicketAllocs();
+  document.querySelectorAll('[data-bf-tck-amt]').forEach(x => { x.innerText = ''; });
+  allocs.forEach(a => {
+    const x = document.querySelector('[data-bf-tck-amt="' + CSS.escape(a.ticket.id) + '"]');
+    if (x) x.innerText = '→ -¥' + a.amount.toLocaleString() + '（残り ¥' + (Number(a.ticket.balance) - a.amount).toLocaleString() + '）';
+  });
+  const used = allocs.reduce((s, a) => s + a.amount, 0);
+  el.style.display = used > 0 ? 'block' : 'none';
+  el.innerText = used > 0 ? '🎫 お食事券 -¥' + used.toLocaleString() + ' ／ 残りのお支払い ¥' + bfRemaining().toLocaleString() : '';
+}
 
 function bfActiveMenus() {
   return (allMenus || []).filter(m => String(m['メニュー名'] || '') && String(m['有効']).toUpperCase() !== 'FALSE');
@@ -4454,6 +4543,7 @@ function bfRenderCart() {
   box.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { bfState.cart[Number(b.dataset.inc)].qty++; bfRenderCart(); });
   box.querySelectorAll('[data-price]').forEach(inp => inp.onchange = () => { bfState.cart[Number(inp.dataset.price)].price = Math.max(0, Math.round(Number(inp.value) || 0)); bfRenderCart(); });
   document.getElementById('bfTotal').innerText = bfCartTotal().toLocaleString();
+  bfRenderTicketSummary();
   refreshPayAmounts('bfPayAmounts');
 }
 
@@ -4464,11 +4554,23 @@ function bfSubmit() {
   if (!bfState.table) { showToast('テーブルを選んでください'); return; }
   if (!bfState.cart.length) { showToast('商品を追加してください'); return; }
   const total = bfState.cart.reduce((s, c) => s + c.price * c.qty, 0);
-  const bfSplit = payParts(bfState.pay).length > 1 ? readPayAmounts('bfPayAmounts') : null;
+  const ticketsApplied = [];
+  for (const a of bfTicketAllocs().filter(x => x.amount > 0)) {
+    let pin = '';
+    if (a.ticket.hasPin) {
+      const el = document.querySelector('[data-bf-tck-pin="' + CSS.escape(a.ticket.id) + '"]');
+      pin = el ? el.value.trim() : '';
+      if (!/^[0-9]{4}$/.test(pin)) { showToast((ticketLabel(a.ticket) || 'チケット') + ' の暗証番号（4桁）を入力してください'); return; }
+    }
+    ticketsApplied.push({ ticketId: a.ticket.id, amount: a.amount, pin: pin });
+  }
+  const ticketSum = ticketsApplied.reduce((s, a) => s + a.amount, 0);
+  const rest = total - ticketSum;
+  const bfSplit = (rest > 0 && payParts(bfState.pay).length > 1) ? readPayAmounts('bfPayAmounts') : null;
   if (bfSplit && bfSplit.error) { showToast(bfSplit.error); return; }
   const custLabel = bfState.customer ? bfState.customer.name + ' 様' : 'ウォークイン';
   const lines = bfState.cart.map(c => `・${c.name} ×${c.qty}　¥${(c.price * c.qty).toLocaleString()}`).join('\n');
-  const msg = `以下の内容で後入れ会計を記録します。\n\n${date.replace(/-/g, '/')} ${time}\n${custLabel} / ${bfState.people}名 / ${bfState.table}卓\n${lines}\n合計 ¥${total.toLocaleString()}（${bfSplit ? payBreakdownText(bfSplit.parts) : bfState.pay}）`;
+  const msg = `以下の内容で後入れ会計を記録します。\n\n${date.replace(/-/g, '/')} ${time}\n${custLabel} / ${bfState.people}名 / ${bfState.table}卓\n${lines}\n合計 ¥${total.toLocaleString()}${ticketSum ? `\nお食事券 -¥${ticketSum.toLocaleString()}` : ''}\nお支払い ¥${rest.toLocaleString()}（${rest === 0 && ticketSum ? 'お食事券' : (bfSplit ? payBreakdownText(bfSplit.parts) : bfState.pay)}）`;
   bfConfirm(msg, () => {
     const btn = document.getElementById('bfSubmitBtn');
     btn.disabled = true;
@@ -4477,7 +4579,8 @@ function bfSubmit() {
       hideLoadingMask();
       btn.disabled = false;
       if (res && res.success) {
-        showToast(`後入れ会計を記録しました（${res.dateTime} / ¥${Number(res.total).toLocaleString()} / ${res.section}）`);
+        const used = Number(res.ticketAmount) > 0 ? ` / お食事券 ¥${Number(res.ticketAmount).toLocaleString()} 充当・残高 ${(res.ticketUses || []).map(u => 'No.' + u.number + ' ¥' + Number(u.balance).toLocaleString()).join('、')}` : '';
+        showToast(`後入れ会計を記録しました（${res.dateTime} / ¥${Number(res.total).toLocaleString()} / ${res.section}${used}）`);
         closeModal('backfillModal');
         try { preloadCustomerLookup(); } catch (e) {}
       } else {
@@ -4492,6 +4595,7 @@ function bfSubmit() {
       items: bfState.cart,
       payMethod: bfState.pay,
       paymentBreakdown: bfSplit ? bfSplit.parts : null,
+      ticketsApplied: ticketsApplied,
       section: document.getElementById('bfSection').value,
       staff: document.getElementById('bfStaff').value
     });
