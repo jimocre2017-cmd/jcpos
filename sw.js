@@ -7,8 +7,8 @@
  * - 画面を更新したら VERSION を上げる。端末側（api.js）が定期的にこのファイルを確認し、
  *   VERSION が変わっていれば自動で新しい版に切り替わる（再インストール不要）。
  */
-var VERSION = 'jcpos-v28';
-var FILES = ['./', './index.html', './kitchen.html', './api.js', './sfx.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+var VERSION = 'jcpos-v29';
+var FILES = ['./', './index.html', './kitchen.html', './config.js', './api.js', './sfx.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 var FONT_CACHE = 'jcpos-fonts';
 var NET_TIMEOUT_MS = 4000; // これ以上かかったら保存版で表示（電波が弱い時も待たせない）
 
@@ -49,7 +49,8 @@ self.addEventListener('fetch', function (e) {
 
   if (url.origin !== self.location.origin) return;
   // sw.js 自体はブラウザに任せる（更新確認を邪魔しない）
-  if (url.pathname.endsWith('/sw.js')) return;
+  // 登録ページ（setup.html）は常にネットから読む
+  if (/\/(sw\.js|setup\.(html|js))$/.test(url.pathname)) return;
 
   // 同じサイトのファイル：ネット優先。届いたら保存版も更新。ネットが無い・遅い時は保存版。
   e.respondWith(caches.open(VERSION).then(function (cache) {

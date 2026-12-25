@@ -1,7 +1,11 @@
 <!DOCTYPE html>
 <html>
 <head>
+<meta charset="utf-8">
 <base target="_top">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#4a2f1f">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,6 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="JC POS">
 <title>Jimo Cafe POS</title>
 <!-- アプリ版：google.script.run の代わり（オフライン保存・自動送信） -->
+<script src="config.js"></script>
 <script src="api.js"></script>
 <script src="sfx.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1044,7 +1049,7 @@ function forceReloadAll() {
 function openMealTicketManageModal() {
   document.getElementById('tckSearchQuery').value = '';
   document.getElementById('newTckAmount').value = '';
-  document.getElementById('newTckPhone').value = '';
+  JCPhone.set(document.getElementById('newTckPhone'), '');
   document.getElementById('newTckName').value = '';
   document.getElementById('newTckMemo').value = '';
   document.getElementById('newTckPurpose').value = '';
@@ -1057,7 +1062,7 @@ function openMealTicketManageModal() {
 }
 
 function onNewTckCustInput() {
-  const phoneVal = document.getElementById('newTckPhone').value.trim().replace(/[-ー\s]/g, '');
+  const phoneVal = JCPhone.get(document.getElementById('newTckPhone'));
   const nameVal = toKana(document.getElementById('newTckName').value.trim());
   const suggestBox = document.getElementById('newTckSuggestBox');
 
@@ -1067,12 +1072,11 @@ function onNewTckCustInput() {
   }
 
   const matches = customerLookupList.filter(c => {
-    const cPhone = c.phone.replace(/[-ー\s]/g, '');
     const cSei = toKana(c.sei || '');
     const cMei = toKana(c.mei || '');
     const cName = toKana(c.name || '');
 
-    const phoneMatch = phoneVal.length >= 2 && cPhone.includes(phoneVal);
+    const phoneMatch = JCPhone.hit(c.phone, phoneVal);
     const nameMatch = nameVal.length >= 1 && (cSei.includes(nameVal) || cMei.includes(nameVal) || cName.includes(nameVal));
 
     return phoneMatch || nameMatch;
@@ -1090,13 +1094,13 @@ function onNewTckCustInput() {
     item.innerHTML = `
       <div>
         <strong>${c.sei} ${c.mei}</strong> 様
-        <span style="color:var(--ink-soft); font-size:11px; margin-left:6px;">(${c.phone})</span>
+        <span style="color:var(--ink-soft); font-size:11px; margin-left:6px;">(${JCPhone.show(c.phone)})</span>
       </div>
       <div style="font-size:11px; color:var(--accent); font-weight:700;">選択</div>
     `;
     item.onclick = () => {
       document.getElementById('newTckName').value = `${c.sei} ${c.mei}`.trim();
-      document.getElementById('newTckPhone').value = c.phone || '';
+      JCPhone.set(document.getElementById('newTckPhone'), c.phone || '');
       suggestBox.style.display = 'none';
       onNewTckPhoneChanged();
     };
@@ -1109,7 +1113,7 @@ function onNewTckCustInput() {
 let newTckPinTouched = false;
 let newTckSlotToken = 0;
 function onNewTckPhoneChanged() {
-  const phone = document.getElementById('newTckPhone').value.replace(/[^0-9]/g, '');
+  const phone = JCPhone.digits(JCPhone.get(document.getElementById('newTckPhone')));
   const pinEl = document.getElementById('newTckPin');
   if (!pinEl.dataset.bound) {
     pinEl.dataset.bound = '1';
@@ -1152,7 +1156,7 @@ function loadMealTicketList() {
       item.innerHTML = `
         <div>
           <strong>${escTck(t.name)}様 ${escTck(ticketLabel(t))}</strong> [${escTck(t.status)}]<br>
-          <span style="font-size:11px; color:var(--ink-soft);">残高: <strong>¥${t.balance.toLocaleString()}</strong> / 当初: ¥${t.initialAmount.toLocaleString()} ・ ${escTck(t.phone || '電話なし')} ・ ${pinTag}</span>
+          <span style="font-size:11px; color:var(--ink-soft);">残高: <strong>¥${t.balance.toLocaleString()}</strong> / 当初: ¥${t.initialAmount.toLocaleString()} ・ ${escTck(JCPhone.show(t.phone) || '電話なし')} ・ ${pinTag}</span>
         </div>
         <button type="button" class="reg-customer-btn" style="background:var(--accent); color:#fff;">消化</button>
       `;
@@ -1214,7 +1218,7 @@ function executeEditTicket(action) {
 function executeIssueTicket() {
   const amount = Number(document.getElementById('newTckAmount').value);
   const payMethod = document.getElementById('newTckPayMethod').value;
-  const phone = document.getElementById('newTckPhone').value.trim();
+  const phone = JCPhone.get(document.getElementById('newTckPhone'));
   const name = document.getElementById('newTckName').value.trim();
   const memo = document.getElementById('newTckMemo').value.trim();
   const purpose = document.getElementById('newTckPurpose').value.trim();
@@ -1368,7 +1372,7 @@ function renderCustomerList(list) {
     row.innerHTML = `
       <div>
         <strong style="font-size:14px;">${c.sei} ${c.mei} 様</strong>
-        <span style="font-size:11px; color:var(--ink-soft); margin-left:6px;">(${c.phone})</span>
+        <span style="font-size:11px; color:var(--ink-soft); margin-left:6px;">(${JCPhone.show(c.phone)})</span>
         <div style="font-size:11px; color:var(--ink-soft); margin-top:2px;">
           来店: <strong>${c.visits}回</strong> | 最終: ${c.lastVisit || 'なし'}
         </div>
@@ -1384,7 +1388,7 @@ function renderCustomerList(list) {
     row.onclick = () => {
       currentCustomer = c;
       const resLabel = document.getElementById('currentResLabel');
-      if (resLabel) resLabel.innerText = `顧客: ${c.sei} ${c.mei}様 (${c.phone})`;
+      if (resLabel) resLabel.innerText = `顧客: ${c.sei} ${c.mei}様 (${JCPhone.show(c.phone)})`;
       closeModal('customerManageModal');
       showToast(`「${c.sei} 様」を会計に紐付けました`);
     };
@@ -1408,7 +1412,7 @@ function filterCustomerList() {
     return;
   }
   const filtered = cachedCustomers.filter(c =>
-    normalizeCustQuery_([c.name, c.sei, c.mei, c.phone].join(' ')).includes(query)
+    normalizeCustQuery_([c.name, c.sei, c.mei].join(' ')).includes(query) || JCPhone.hit(c.phone, query)
   );
   renderCustomerList(filtered);
 }
@@ -1448,7 +1452,7 @@ function toKana(str) {
 }
 
 function onCustomerInputChanged() {
-  const phoneVal = document.getElementById('tcCustPhone').value.trim().replace(/[-ー\s]/g, '');
+  const phoneVal = JCPhone.get(document.getElementById('tcCustPhone'));
   const seiVal = toKana(document.getElementById('tcCustSei').value.trim());
   const meiVal = toKana(document.getElementById('tcCustMei').value.trim());
   const suggestBox = document.getElementById('customerSuggestBox');
@@ -1459,11 +1463,10 @@ function onCustomerInputChanged() {
   }
 
   const matches = customerLookupList.filter(c => {
-    const cPhone = c.phone.replace(/[-ー\s]/g, '');
     const cSei = toKana(c.sei || '');
     const cMei = toKana(c.mei || '');
 
-    const phoneMatch = phoneVal.length >= 2 && cPhone.includes(phoneVal);
+    const phoneMatch = JCPhone.hit(c.phone, phoneVal);
     const seiMatch = seiVal.length >= 1 && cSei.includes(seiVal);
     const meiMatch = meiVal.length >= 1 && cMei.includes(meiVal);
 
@@ -1482,7 +1485,7 @@ function onCustomerInputChanged() {
     item.innerHTML = `
       <div>
         <strong>${c.sei} ${c.mei}</strong> 様
-        <span style="color:var(--ink-soft); font-size:11px; margin-left:6px;">(${c.phone})</span>
+        <span style="color:var(--ink-soft); font-size:11px; margin-left:6px;">(${JCPhone.show(c.phone)})</span>
       </div>
       <div style="font-size:11px; color:var(--accent); font-weight:700;">来店${c.visits}回</div>
     `;
@@ -1496,7 +1499,7 @@ function onCustomerInputChanged() {
 function selectSuggestedCustomer(c) {
   document.getElementById('tcCustSei').value = c.sei || '';
   document.getElementById('tcCustMei').value = c.mei || '';
-  document.getElementById('tcCustPhone').value = c.phone || '';
+  JCPhone.set(document.getElementById('tcCustPhone'), c.phone || '');
   document.getElementById('customerSuggestBox').style.display = 'none';
   showToast(`「${c.sei} 様」の情報を自動反映しました`);
   showCheckoutTicket(c.phone || c.name);
@@ -1531,7 +1534,7 @@ function saveCheckoutCustomer() {
   const tbl = currentTable;
   const sei = document.getElementById('tcCustSei').value.trim();
   const mei = document.getElementById('tcCustMei').value.trim();
-  const phone = document.getElementById('tcCustPhone').value.trim();
+  const phone = JCPhone.get(document.getElementById('tcCustPhone'));
   const people = document.getElementById('tcPeopleCount').value.trim();
   if (!sei && !mei && !phone) { showToast('名前か電話番号を入力してください'); return; }
   showLoadingMask('顧客情報を保存中...');
@@ -1616,7 +1619,7 @@ function updateReservationLabelForTable() {
   }
   const info = getTableCustomerInfo(currentTable, unpaidItemsMap[currentTable] || []);
   if (info && (info.name || info.phone)) {
-    resLabel.innerText = formatTableName(currentTable) + ': ' + (info.name || info.phone) + '様' + (info.peopleCount ? ' (' + info.peopleCount + '名)' : '');
+    resLabel.innerText = formatTableName(currentTable) + ': ' + (info.name || JCPhone.show(info.phone)) + '様' + (info.peopleCount ? ' (' + info.peopleCount + '名)' : '');
   } else {
     resLabel.innerText = (currentTable === 'TO') ? 'テイクアウト卓' : '予約: なし（ウォークイン）';
   }
@@ -2130,7 +2133,7 @@ function openTableSplitCheckoutModal() {
 
   document.getElementById('tcCustSei').value = '';
   document.getElementById('tcCustMei').value = '';
-  document.getElementById('tcCustPhone').value = '';
+  JCPhone.set(document.getElementById('tcCustPhone'), '');
   document.getElementById('customerSuggestBox').style.display = 'none';
   checkoutResCache = [];
   if (!isTO) { try { gsRun().withSuccessHandler(function (l) { checkoutResCache = Array.isArray(l) ? l : []; }).withFailureHandler(function () {}).getTodayReservations(); } catch (e) {} }
@@ -2142,12 +2145,12 @@ function openTableSplitCheckoutModal() {
     const resLabel = document.getElementById('currentResLabel');
     if (!isTO && targetRes && (targetRes.name || targetRes.phone || targetRes.peopleCount)) {
       
-      if (resLabel) resLabel.innerText = `予約: ${targetRes.name || targetRes.phone || ''}様 (${targetRes.peopleCount || 1}名)`;
+      if (resLabel) resLabel.innerText = `予約: ${targetRes.name || JCPhone.show(targetRes.phone) || ''}様 (${targetRes.peopleCount || 1}名)`;
 
       if (targetRes.peopleCount) peopleInput.value = targetRes.peopleCount;
       if (targetRes.sei) document.getElementById('tcCustSei').value = targetRes.sei;
       if (targetRes.mei) document.getElementById('tcCustMei').value = targetRes.mei;
-      if (targetRes.phone) document.getElementById('tcCustPhone').value = targetRes.phone;
+      if (targetRes.phone) JCPhone.set(document.getElementById('tcCustPhone'), targetRes.phone);
     } else {
       if (resLabel) resLabel.innerText = isTO ? 'テイクアウト卓' : '予約: なし（ウォークイン）';
     }
@@ -2460,7 +2463,7 @@ function findReservationForCheckout_(sei, mei, phone) {
   const list = checkoutResCache || [];
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
-    if (pd.length >= 10 && digitsOnly_(r.phone) === pd) return r;
+    if (JCPhone.same(r.phone, pd)) return r;
   }
   if (nm) {
     for (let j = 0; j < list.length; j++) {
@@ -2475,7 +2478,7 @@ function onProceedToCheckout() {
   const peopleCount = document.getElementById('tcPeopleCount').value.trim();
   const sei = document.getElementById('tcCustSei').value.trim();
   const mei = document.getElementById('tcCustMei').value.trim();
-  const phone = document.getElementById('tcCustPhone').value.trim();
+  const phone = JCPhone.get(document.getElementById('tcCustPhone'));
   // 予約の人数と入力の人数が違うときは確認（入力ミス・予約の選び忘れ防止）
   if (currentTable !== 'TO' && !peopleCountChecked) {
     const rr = findReservationForCheckout_(sei, mei, phone);
@@ -2850,7 +2853,7 @@ function onLostTableChanged() {
 function applyLostCandidate(i) {
   const c = (window.__lfCands || [])[i]; if (!c) return;
   if (c.name) document.getElementById('lfOwnerName').value = c.name;
-  if (c.phone) document.getElementById('lfOwnerPhone').value = c.phone;
+  if (c.phone) JCPhone.set(document.getElementById('lfOwnerPhone'), c.phone);
   showToast('持ち主の心当たりに反映しました');
 }
 // 写真：長辺720px・JPEGに縮小（スプレッドシートに収まる大きさにする）
@@ -2900,7 +2903,7 @@ function submitLostItem() {
     table: document.getElementById('lfTable').value,
     finder: document.getElementById('lfFinder').value.trim(),
     ownerName: document.getElementById('lfOwnerName').value.trim(),
-    ownerPhone: document.getElementById('lfOwnerPhone').value.trim(),
+    ownerPhone: JCPhone.get(document.getElementById('lfOwnerPhone')),
     photo: lostPhotoData
   });
 }
@@ -2917,11 +2920,11 @@ function openLostDetail(id) {
   if (it.feature) h += '<div class="lf-field"><label>特徴</label><div class="lf-note">' + escHtml_(it.feature) + '</div></div>';
   if (open) {
     h += '<div class="lf-field"><label>持ち主の心当たり（氏名）</label><input type="text" id="lfdOwnerName" value="' + escHtml_(it.ownerName) + '"></div>'
-      + '<div class="lf-field"><label>電話番号</label><input type="tel" id="lfdOwnerPhone" value="' + escHtml_(it.ownerPhone) + '"></div>'
-      + (it.ownerPhone ? '<a href="tel:' + escHtml_(it.ownerPhone) + '" style="display:inline-block; margin:2px 0 6px; font-size:13px; font-weight:700; color:var(--accent);">📞 ' + escHtml_(it.ownerPhone) + ' に電話する</a>' : '')
+      + '<div class="lf-field"><label>電話番号</label><input type="tel" id="lfdOwnerPhone"></div>'
+      + (it.ownerPhone ? '<button type="button" class="lf-sub" style="margin:2px 0 6px;" onclick="revealPhone(lostItems.filter(function (x) { return x.id === \'' + escHtml_(it.id) + '\'; })[0].ownerPhone)">📞 電話番号を表示（管理者）</button>' : '')
       + '<div class="lf-actions" style="margin-top:2px;"><button type="button" class="lf-sub" onclick="saveLostOwner(\'' + escHtml_(it.id) + '\')">持ち主情報を保存</button></div>';
   } else {
-    h += '<div class="lf-field"><label>持ち主・連絡先</label><div class="lf-note">' + escHtml_(it.ownerName || '（なし）') + (it.ownerPhone ? ' / ' + escHtml_(it.ownerPhone) : '') + '</div></div>';
+    h += '<div class="lf-field"><label>持ち主・連絡先</label><div class="lf-note">' + escHtml_(it.ownerName || '（なし）') + (it.ownerPhone ? ' / ' + escHtml_(JCPhone.show(it.ownerPhone)) : '') + '</div></div>';
   }
   h += '<div class="lf-field"><label>連絡メモ</label><div class="lf-note">' + escHtml_(it.contactNote || '（まだありません）') + '</div></div>';
   if (open) {
@@ -2936,6 +2939,7 @@ function openLostDetail(id) {
   }
   h += '<button type="button" class="lf-sub" style="width:100%; margin-top:10px; padding:12px; border:none; border-radius:10px; font-weight:700;" onclick="closeModal(\'lostDetailModal\')">閉じる</button>';
   document.getElementById('lfDetailBody').innerHTML = h;
+  if (document.getElementById('lfdOwnerPhone')) JCPhone.set(document.getElementById('lfdOwnerPhone'), it.ownerPhone);
   document.getElementById('lostDetailModal').classList.remove('hidden');
   if (it.hasPhoto) {
     google.script.run.withSuccessHandler(function (res) {
@@ -2957,7 +2961,7 @@ function lostUpdate_(id, changes, okMsg) {
   }).withFailureHandler(function (err) { showToast(lfErr_(err)); }).updateLostItem(id, changes);
 }
 function saveLostOwner(id) {
-  lostUpdate_(id, { ownerName: document.getElementById('lfdOwnerName').value.trim(), ownerPhone: document.getElementById('lfdOwnerPhone').value.trim() }, '持ち主情報を保存しました');
+  lostUpdate_(id, { ownerName: document.getElementById('lfdOwnerName').value.trim(), ownerPhone: JCPhone.get(document.getElementById('lfdOwnerPhone')) }, '持ち主情報を保存しました');
 }
 function addLostNote(id) {
   const n = document.getElementById('lfdNote').value.trim();
@@ -3410,6 +3414,35 @@ function wireCourse_(phone, name, reload) {
 }
 // ===== お客様詳細ここまで =====
 
+// 本物の電話番号を1件だけ表示する（管理者の暗証番号が必要。誰がいつ見たか修正ログに残る。1分で消える）
+function revealPhone(phone) {
+  if (!phone) return;
+  let ov = document.getElementById('revealModal');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'revealModal'; ov.className = 'modal-overlay hidden'; ov.style.zIndex = '10080';
+    document.body.appendChild(ov);
+  }
+  const close = function () { clearTimeout(ov._t); ov.classList.add('hidden'); ov.innerHTML = ''; };
+  ov.innerHTML = '<div class="modal-sheet"><h3 style="margin-top:0;">電話番号の表示</h3><div style="font-size:13px; color:var(--ink-soft); margin-bottom:8px;">管理者の暗証番号を入れてください（表示した記録が残ります）</div>' +
+    '<input type="password" inputmode="numeric" maxlength="4" autocomplete="off" id="revealPin" class="pin-input" placeholder="暗証番号"><button type="button" class="checkout-btn" id="revealOk" style="margin-top:10px;">表示する</button>' +
+    '<div id="revealOut" style="margin-top:12px; text-align:center;"></div><button type="button" class="modal-close-btn" id="revealClose">閉じる</button></div>';
+  ov.classList.remove('hidden');
+  document.getElementById('revealClose').onclick = close;
+  document.getElementById('revealOk').onclick = function () {
+    const btn = this, inp = document.getElementById('revealPin'), pin = inp.value.trim();
+    if (!pin) return;
+    btn.disabled = true; inp.value = '';
+    google.script.run.withSuccessHandler(function (res) {
+      btn.disabled = false;
+      const out = document.getElementById('revealOut');
+      if (!out) return;
+      if (!res || !res.success) { out.textContent = (res && res.message) || '表示できませんでした'; return; }
+      out.innerHTML = '<a href="tel:' + escHtml_(res.tel) + '" style="font-size:24px; font-weight:900; color:var(--accent);">' + escHtml_(res.tel) + '</a><div style="font-size:11px; color:var(--ink-soft);">押すと電話をかけます。1分で閉じます</div>';
+      ov._t = setTimeout(close, 60000);
+    }).withFailureHandler(function (e) { btn.disabled = false; const out = document.getElementById('revealOut'); if (out) out.textContent = (e && e.message) || '通信に失敗しました'; }).revealPhone(phone, pin);
+  };
+}
 function openCustHistory(phone, name, beforeDate) {
   let ov = document.getElementById('custHistModal');
   if (!ov) {
@@ -3430,6 +3463,7 @@ function openCustHistory(phone, name, beforeDate) {
     if (!r || !r.success) { body.innerHTML = '<div style="color:var(--danger);">' + esc((r && r.message) || '取得に失敗しました') + '</div>'; return; }
     const row = function (k, v) { return '<div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid var(--border);"><span style="color:var(--ink-soft);">' + k + '</span><strong>' + esc(v || '—') + '</strong></div>'; };
     let h = row('初回来店日', r.firstVisit) + row('最終来店日', r.lastVisit) + row('トータル来店回数', r.visitCount ? r.visitCount + '回' : '');
+    h += '<button type="button" class="reg-customer-btn" id="custHistTel" style="margin-top:8px;">📞 …' + esc(JCPhone.last4(phone)) + ' の電話番号を表示（管理者）</button>';
     h += custProfileHtml_(r, esc);
     if (!r.visits || !r.visits.length) {
       h += '<div style="margin-top:10px; color:var(--ink-soft);">これより前の来店記録（注文内容）はありません</div>';
@@ -3440,6 +3474,7 @@ function openCustHistory(phone, name, beforeDate) {
       }).join('');
     }
     body.innerHTML = h;
+    document.getElementById('custHistTel').addEventListener('click', function () { revealPhone(phone); });
     wireCustProfile_(phone, name, function () { openCustHistory(phone, name, beforeDate); });
   }).withFailureHandler(function () {
     const body = document.getElementById('custHistBody');
@@ -3473,17 +3508,17 @@ function openCustLinkPicker(party) {
     const box = document.getElementById('custLinkResults');
     if (!q) { box.innerHTML = '<div style="padding:10px 0; color:var(--ink-soft); font-size:12px;">検索すると候補が出ます</div>'; return; }
     const hits = (customerLookupList || []).filter(function (c) {
-      return normalizeCustQuery_([c.sei, c.mei, c.phone].join(' ')).includes(q);
+      return normalizeCustQuery_([c.sei, c.mei].join(' ')).includes(q) || JCPhone.hit(c.phone, q);
     }).slice(0, 20);
     if (!hits.length) { box.innerHTML = '<div style="padding:10px 0; color:var(--ink-soft); font-size:12px;">該当する顧客がいません</div>'; return; }
     box.innerHTML = hits.map(function (c, i) {
-      return '<div class="checkout-list-item" data-i="' + i + '" style="cursor:pointer;"><div><strong>' + esc((c.sei || '') + ' ' + (c.mei || '')) + '様</strong><div style="font-size:11px; color:var(--ink-soft);">' + esc(c.phone) + '</div></div><div style="font-size:11px; color:var(--accent); font-weight:700;">選択</div></div>';
+      return '<div class="checkout-list-item" data-i="' + i + '" style="cursor:pointer;"><div><strong>' + esc((c.sei || '') + ' ' + (c.mei || '')) + '様</strong><div style="font-size:11px; color:var(--ink-soft);">' + esc(JCPhone.show(c.phone)) + '</div></div><div style="font-size:11px; color:var(--accent); font-weight:700;">選択</div></div>';
     }).join('');
     box.querySelectorAll('[data-i]').forEach(function (el) {
       el.addEventListener('click', function () {
         const c = hits[Number(el.getAttribute('data-i'))];
         const nm = ((c.sei || '') + ' ' + (c.mei || '')).trim();
-        if (!window.confirm(nm + '様（' + c.phone + '）をこの会計に紐付けますか？\n顧客リストの来店回数・最終来店日も更新されます。')) return;
+        if (!window.confirm(nm + '様（' + JCPhone.show(c.phone) + '）をこの会計に紐付けますか？\n顧客リストの来店回数・最終来店日も更新されます。')) return;
         showLoadingMask('顧客を紐付け中...');
         gsRun().withSuccessHandler(function (res) {
           hideLoadingMask();
@@ -3506,8 +3541,8 @@ function openCustLinkPicker(party) {
     const ph = String(document.getElementById('custNewPhone').value || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[^0-9]/g, '');
     if (!nm) { showToast('氏名を入力してください'); return; }
     if (ph.length < 10 || ph.length > 11) { showToast('電話番号は10〜11桁で入力してください'); return; }
-    const dup = (customerLookupList || []).filter(function (c) { return String(c.phone || '').replace(/[^0-9]/g, '') === ph; })[0];
-    if (dup) { showToast('その電話番号は登録済みです（' + ((dup.sei || '') + ' ' + (dup.mei || '')).trim() + '様）。上の検索から選んでください'); return; }
+    const dup = (customerLookupList || []).filter(function (c) { return JCPhone.hit(c.phone, ph); })[0];
+    if (dup && !window.confirm('電話番号の下4桁が同じお客様がいます（' + ((dup.sei || '') + ' ' + (dup.mei || '')).trim() + '様）。\n同じ方なら「キャンセル」して上の検索から選んでください。\n別の方として進めますか？')) return;
     if (!window.confirm(nm + '様（' + ph + '）を新規登録して、この会計に紐付けますか？')) return;
     showLoadingMask('登録中...');
     gsRun().withSuccessHandler(function (res) {
@@ -4037,7 +4072,7 @@ function applyReservationToCheckout(r) {
   document.getElementById('tcPeopleCount').value = r.peopleCount || '';
   document.getElementById('tcCustSei').value = r.sei || '';
   document.getElementById('tcCustMei').value = r.mei || '';
-  document.getElementById('tcCustPhone').value = String(r.phone || '').replace(/[^0-9]/g, '');
+  JCPhone.set(document.getElementById('tcCustPhone'), String(r.phone || '').replace(/[^0-9]/g, ''));
   document.getElementById('customerSuggestBox').style.display = 'none';
   const resLabel = document.getElementById('currentResLabel');
   if (resLabel) resLabel.innerText = '予約: ' + r.name + '様 (' + (r.peopleCount || 1) + '名)';
@@ -4050,7 +4085,7 @@ function lostItemsForReservation_(r) {
   const nm = String(r.name || '').replace(/\s/g, '');
   return (resLostOpen || []).filter(function (it) {
     const ip = digitsOnly_(it.ownerPhone);
-    if (pd.length >= 10 && ip === pd) return true;
+    if (JCPhone.same(ip, pd)) return true;
     const iname = String(it.ownerName || '').replace(/\s/g, '');
     return !!(nm && iname && iname === nm);
   });
@@ -4184,7 +4219,7 @@ function renderReservations(list) {
     item.innerHTML = `
       <div>
         <strong>${r.time} ${r.name}様</strong>（${r.peopleCount}名）${badge}
-        <div style="font-size:11px; color:var(--ink-soft);">${r.session} / ${r.phone ? r.phone : '電話なし'}</div>
+        <div style="font-size:11px; color:var(--ink-soft);">${r.session} / ${r.phone ? JCPhone.show(r.phone) : '電話なし'}</div>
       </div>
     `;
     const lostHere = lostItemsForReservation_(r);
@@ -4445,7 +4480,7 @@ function bfSearchCustomer() {
   const hits = list.filter(c => {
     const name = String(c.name || '');
     const phone = String(c.phone || '').replace(/\D/g, '');
-    return name.indexOf(q) >= 0 || (qDigits.length >= 3 && phone.indexOf(qDigits) >= 0);
+    return name.indexOf(q) >= 0 || (qDigits.length >= 3 && JCPhone.hit(phone, qDigits));
   }).slice(0, 30);
   box.innerHTML = hits.length
     ? hits.map((c, i) => `<div class="bf-cand" data-i="${i}">${bfEsc(c.name || '(名前なし)')}　<span style="color:var(--ink-soft)">${bfEsc(String(c.phone || '').slice(-4) ? '…' + String(c.phone).replace(/\D/g, '').slice(-4) : '')}　来店${Number(c.visits || 0)}回</span></div>`).join('')

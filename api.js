@@ -7,6 +7,36 @@
  *   - それ以外（チケット・日報・分析・取消修正など）… オンラインの時だけ
  * にする。注文ID・会計IDは端末で採番するので、何度送り直しても二重登録・二重会計にならない。
  */
+/* ---------- 電話番号の表示 ----------
+ * サーバーは本物の電話番号のかわりに「代わりの番号」（8か9で始まる11桁・下4桁だけ本物）を送ってくる。
+ * 画面には下4桁だけを出し、サーバーへは代わりの番号のまま送る（サーバーが本物に戻す）。 */
+var JCPhone = (function () {
+  function digits(v) { return String(v == null ? '' : v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[^0-9]/g, ''); }
+  function isRef(v) { return /^[89]\d{10}$/.test(String(v)); }
+  function last4(v) { return digits(v).slice(-4); }
+  function show(v) { return isRef(v) ? '•••-••••-' + last4(v) : String(v == null ? '' : v); }
+  // 入力欄：見た目は下4桁、値は data-ref に持つ。打ち直したら打った値を使う
+  function set(el, v) { if (isRef(v)) { el.dataset.ref = String(v); el.value = show(v); } else { delete el.dataset.ref; el.value = v || ''; } }
+  function get(el) {
+    var v = el.value.trim();
+    if (el.dataset.ref && v === show(el.dataset.ref)) return el.dataset.ref;
+    return v;
+  }
+  // 検索：4桁までは下4桁の一部、全桁なら下4桁が同じ人（本当に同じ番号かはサーバーが確かめる）
+  function hit(phone, q) {
+    q = String(q || ''); if (isRef(q)) return String(phone) === q;
+    var d = digits(q); if (!d || /[^0-9\-ー－\s]/.test(q)) return false;
+    if (d.length <= 4) return d.length >= 2 && last4(phone).indexOf(d) >= 0;
+    return d.length >= 10 && last4(phone) === d.slice(-4);
+  }
+  // 同じお客様か：片方だけ打ち込んだ本物の番号の時は、下4桁で比べる
+  function same(a, b) {
+    var x = digits(a), y = digits(b);
+    if (x.length < 10 || y.length < 10) return false;
+    return isRef(x) === isRef(y) ? x === y : x.slice(-4) === y.slice(-4);
+  }
+  return { digits: digits, isRef: isRef, last4: last4, show: show, set: set, get: get, hit: hit, same: same };
+})();
 var JCPOS = (function () {
   'use strict';
 
@@ -19,27 +49,37 @@ var JCPOS = (function () {
 
   var TABLES = ['1', '2', '3', '4', '5', '6', 'C1', 'C2', '2F', 'TO'];
 
-  /* ---------- 端末の設定（APIのURLと合言葉） ---------- */
-  function parseSetup(text) {
-    var s = String(text || '').trim();
-    var m = s.match(/#setup=(.+)$/);
-    if (m) s = m[1];
-    try { s = decodeURIComponent(s); } catch (e) {}
-    try {
-      var c = JSON.parse(s);
-      if (c && /^https:\/\/script\.google\.com\//.test(c.api) && c.token) return { api: c.api, token: String(c.token) };
-    } catch (e) {}
-    return null;
+  /* ---------- 端末の登録（端末ごとの鍵。登録コードは setup.html で管理者が出す） ---------- */
+  var API_RE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+  function apiUrl() {
+    var u = (window.JCPOS_CONFIG || {}).API_URL || '';
+    if (!API_RE.test(u)) { var c = LS.get('jc_cfg', null); u = (c && c.api) || ''; }
+    return API_RE.test(u) ? u : '';
   }
-  var justConfigured = false;
+  // 端末に残るお客様の情報を消す（未送信の注文・会計は残す）
+  function purgeCustomerCache() {
+    try {
+      Object.keys(localStorage).forEach(function (k) { if (k === 'jc_custlookup' || k === 'jc_unbilled' || k === 'jc_kitchen' || /^jc_resv/.test(k)) localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+  // 以前の版が端末に保存した本物の電話番号を、最初の1回だけ消す
+  if (LS.get('jc_sec', 0) < 1) {
+    purgeCustomerCache();
+    var oldSnap = LS.get('jc_unpaid', null);
+    if (oldSnap && oldSnap.summary) {
+      Object.keys(oldSnap.summary).forEach(function (t) { (oldSnap.summary[t] || []).forEach(function (it) { it.custPhone = ''; }); });
+      LS.set('jc_unpaid', oldSnap);
+    }
+    LS.set('jc_sec', 1);
+  }
+  var pairCode = '';
   (function () {
-    var m = location.hash.match(/^#setup=(.+)$/);
+    var m = location.hash.match(/^#pair=([0-9A-Za-z]{10})$/);
     if (!m) return;
-    var c = parseSetup(location.hash);
-    if (c) { LS.set('jc_cfg', c); justConfigured = true; }
+    pairCode = m[1];
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
   })();
-  function cfg() { return LS.get('jc_cfg', null); }
+  function cfg() { var c = LS.get('jc_cfg', null); return c && c.token && apiUrl() ? c : null; }
 
   /* ---------- 日付・ID ---------- */
   function p2(n) { return ('0' + n).slice(-2); }
@@ -70,7 +110,7 @@ var JCPOS = (function () {
     if (navigator.onLine === false) return Promise.reject(netErr('offline'));
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeoutMs || 30000);
-    return fetch(c.api, {
+    return fetch(apiUrl(), {
       method: 'POST',
       body: JSON.stringify({ token: c.token, fn: fn, args: args || [] }),
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -89,7 +129,7 @@ var JCPOS = (function () {
       if (!j.ok) {
         var msg = String(j.error || 'エラー');
         var e = new Error(msg.replace(/^AUTH: /, ''));
-        if (/^AUTH/.test(msg)) { e.auth = true; status.authError = true; emitStatus(); }
+        if (/^AUTH/.test(msg)) { e.auth = true; if (!status.authError) { status.authError = true; purgeCustomerCache(); emitStatus(); openSetup(); } }
         throw e;
       }
       return j.data;
@@ -474,7 +514,7 @@ var JCPOS = (function () {
     getMealTickets: 'チケットの検索', issueMealTicketAndCheckout: 'チケットの発行', consumeMealTicket: 'チケットの消化', getTicketSlotsForCustomer: 'チケットの確認', verifyTicketPin: 'チケットの暗証番号確認', updateMealTicket: 'チケットの修正・取消', saveTableCustomer: '顧客情報の保存', setAdminAccount: '管理者の設定',
     verifyAdminPin: '顧客管理', getCustomerList: '顧客管理', registerNewCustomer: '顧客の新規登録',
     getSalesAnalytics: '売上分析', getDayParties: '組別明細', linkCheckoutCustomer: '顧客の紐付け', getCustomerHistory: '来店履歴', saveCustomerProfile: '顧客の特徴の保存', addVisitNote: '来店メモの追加', updateVisitNote: '来店メモの編集', saveCourseRecord: 'コース料理の保存', updateTablePeopleCount: '人数の変更', getCheckoutsByDate: '会計の取消・修正', cancelCheckout: '会計の取消',
-    updateCheckoutFields: '会計の修正', getCheckoutDetails: '会計の修正', updateCheckoutDetailItem: '会計の修正',
+    revealPhone: '電話番号の表示', updateCheckoutFields: '会計の修正', getCheckoutDetails: '会計の修正', updateCheckoutDetailItem: '会計の修正',
     getLostItems: '忘れ物管理', registerLostItem: '忘れ物の登録', updateLostItem: '忘れ物の更新', getLostItemPhoto: '忘れ物の写真', getLostItemOwnerCandidates: '忘れ物の持ち主候補',
     toggleSeasonItemAvailability: '季節メニューの切替', dismissUnbilledReservation: '会計なしの記録', processBackfillCheckout: '後入れ会計', setOrderItemsServed: '提供済の記録', markTableOrdersCompleted: '提供済の記録'
   };
@@ -551,7 +591,7 @@ var JCPOS = (function () {
       '.jcpos-row{border:1px solid #e8dcca;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:12px;}.jcpos-row .er{color:#c0392b;font-weight:700;}' +
       '.jcpos-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}.jcpos-btns button{flex:1;min-width:120px;padding:12px;border-radius:10px;border:1px solid #e8dcca;background:#f7f2ea;font:700 14px "Noto Sans JP",sans-serif;color:#2b211a;}' +
       '.jcpos-btns button.pri{background:#c8672c;border-color:#c8672c;color:#fff;}' +
-      '#jcpos-setup textarea{width:100%;min-height:90px;border:1px solid #e8dcca;border-radius:10px;padding:10px;font:12px monospace;box-sizing:border-box;}';
+      '';
     document.head.appendChild(css);
 
     var pill = document.createElement('div'); pill.id = 'jcpos-pill';
@@ -583,11 +623,9 @@ var JCPOS = (function () {
       if (window.ResizeObserver) new ResizeObserver(place).observe(bar); else setInterval(place, 1000);
     }
 
-    if (!cfg()) openSetup();
-    else if (justConfigured) {
-      notify('この端末の設定ができました');
-      if (isIos() && !isStandalone()) openIosAfterSetup();
-    }
+    if (pairCode) openSetup(!!cfg(), pairCode);
+    else if (!cfg()) openSetup();
+    else if (status.authError) openSetup();
   }
 
   function isIos() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
@@ -609,7 +647,7 @@ var JCPOS = (function () {
     h += '<div class="jcpos-btns"><button class="pri" id="jcpos-sync">今すぐ送信</button>' +
       (fl.length ? '<button id="jcpos-retry">失敗分をもう一度送る</button><button id="jcpos-clear">確認済みにする</button>' : '') +
       '<button id="jcpos-close">閉じる</button></div>' +
-      '<div class="jcpos-btns"><button id="jcpos-reset" style="font-size:12px;font-weight:400;">端末の設定をやり直す</button></div></div>';
+      '<div class="jcpos-btns"><button id="jcpos-reset" style="font-size:12px;font-weight:400;">端末を登録し直す</button></div></div>';
     panel.innerHTML = h;
     panel.className = 'open';
     document.getElementById('jcpos-close').onclick = function () { panel.className = ''; };
@@ -627,42 +665,36 @@ var JCPOS = (function () {
     document.getElementById('jcpos-reset').onclick = function () { panel.className = ''; openSetup(true); };
   }
 
-  function openSetup(canCancel) {
+  // 登録コード（10文字）を入れて、この端末を登録する
+  function openSetup(canCancel, code) {
     var el = document.getElementById('jcpos-setup');
-    el.innerHTML = '<div class="jcpos-box"><h3>この端末の設定</h3>' +
-      '<div class="sub">店のパソコンで「POSのウェブアプリURL<b>?mode=app</b>」を開き、管理者暗証番号を入れると設定用のQRとリンクが出ます。' +
-      '<br>・Android：QRを読み取って開けば設定完了です。<br>・iPhone（ホーム画面のアプリ）：設定リンクをコピーして、下の欄に貼り付けてください。</div>' +
-      '<textarea id="jcpos-setup-text" placeholder="設定リンクをここに貼り付け"></textarea>' +
-      '<div class="jcpos-btns"><button class="pri" id="jcpos-setup-ok">設定する</button>' + (canCancel ? '<button id="jcpos-setup-cancel">やめる</button>' : '') + '</div></div>';
+    if (!el || (el.className === 'open' && !code)) return;
+    var iosHint = isIos() && !isStandalone();
+    el.innerHTML = '<div class="jcpos-box"><h3>この端末の登録</h3>' +
+      '<div class="sub">管理者に登録ページでコードを出してもらい、10文字を入れてください（10分間・1回だけ使えます）。' +
+      (iosHint ? '<br><b>iPhone・iPad：先に共有ボタン →「ホーム画面に追加」をして、ホーム画面の「JC POS」を開いてから入れてください。</b>' : '') +
+      (queue().length ? '<br>未送信の注文・会計 ' + queue().length + '件は残っています。登録すると送信します。' : '') + '</div>' +
+      '<input id="jcpos-setup-text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="登録コード" value="' + esc(code || '') + '" style="width:100%;box-sizing:border-box;margin-top:10px;padding:12px;border:1px solid #e8dcca;border-radius:10px;font:700 22px monospace;text-align:center;letter-spacing:3px;">' +
+      '<div class="jcpos-btns"><button class="pri" id="jcpos-setup-ok">登録する</button>' + (canCancel ? '<button id="jcpos-setup-cancel">やめる</button>' : '') + '</div>' +
+      '<div class="sub" style="margin-top:12px;"><a href="setup.html">管理者の方：登録ページを開く</a></div></div>';
     el.className = 'open';
     document.getElementById('jcpos-setup-ok').onclick = function () {
-      var c = parseSetup(document.getElementById('jcpos-setup-text').value);
-      if (!c) { notify('設定リンクの形が正しくありません。もう一度コピーしてください', true); return; }
-      LS.set('jc_cfg', c); status.authError = false;
-      el.className = '';
-      api('appPing', [], 15000).then(function () {
-        notify('設定できました。データを読み込みます');
-        setTimeout(function () { location.reload(); }, 800);
-      }, function (e) { notify(e.offline ? '設定しました（今はオフラインです）' : '設定できませんでした：' + e.message, !e.offline); emitStatus(); });
+      var btn = this, c = document.getElementById('jcpos-setup-text').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (c.length !== 10) { notify('登録コードは10文字です', true); return; }
+      if (!apiUrl()) { notify('POSの接続先が設定されていません（config.js）', true); return; }
+      btn.disabled = true;
+      fetch(apiUrl(), { method: 'POST', body: JSON.stringify({ pair: c }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) throw new Error(j.error);
+          LS.set('jc_cfg', { api: apiUrl(), token: j.data.token, name: j.data.name });
+          status.authError = false;
+          notify('「' + j.data.name + '」として登録しました');
+          setTimeout(function () { location.reload(); }, 800);
+        }).catch(function (e) { btn.disabled = false; notify('登録できませんでした：' + (e.message === 'Failed to fetch' ? '通信を確認してください' : e.message), true); });
     };
     var cc = document.getElementById('jcpos-setup-cancel');
     if (cc) cc.onclick = function () { el.className = ''; };
-  }
-
-  // iPhone：Safari とホーム画面のアプリは保存場所が別なので、追加したアプリでもう一度貼り付けてもらう
-  function openIosAfterSetup() {
-    var el = document.getElementById('jcpos-setup');
-    var link = location.origin + location.pathname + '#setup=' + encodeURIComponent(JSON.stringify(cfg()));
-    el.innerHTML = '<div class="jcpos-box"><h3>iPhone のホーム画面に追加</h3>' +
-      '<div class="sub">1.「設定リンクをコピー」を押す<br>2. Safari の共有ボタン →「ホーム画面に追加」<br>3. ホーム画面の「JC POS」を開き、出てくる欄に貼り付けて「設定する」<br><br>（iPhone は Safari とホーム画面のアプリで保存場所が分かれているため、最初に一度だけ貼り付けが必要です）</div>' +
-      '<div class="jcpos-btns"><button class="pri" id="jcpos-copy">設定リンクをコピー</button><button id="jcpos-later">このままSafariで使う</button></div></div>';
-    el.className = 'open';
-    document.getElementById('jcpos-copy').onclick = function () {
-      var done = function () { notify('コピーしました。共有 →「ホーム画面に追加」へ'); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { prompt('このリンクをコピーしてください', link); });
-      else prompt('このリンクをコピーしてください', link);
-    };
-    document.getElementById('jcpos-later').onclick = function () { el.className = ''; };
   }
 
   function onStatus(f) { statusCbs.push(f); f(statusInfo()); }
