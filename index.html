@@ -2728,6 +2728,7 @@ function proceedCommitCall() {
       JCSfx.play('pay');
       if (res.ticketNote) setTimeout(() => showToast('注意: チケット充当はできませんでした（' + res.ticketNote + '）'), 2600);
       preloadCustomerLookup();
+      loadUnbilledReservations();
       afterCheckoutRefresh(res);
     })
     .withFailureHandler(err => {
@@ -3952,6 +3953,7 @@ function executeCancelCheckout() {
       document.getElementById('cancelPinInput').value = '';
       loadCheckoutsForCancel(cancelSelectedDate);
       refreshAllTableUnpaid();
+      loadUnbilledReservations();
     } else {
       showToast('エラー: ' + (res ? res.message : '取消失敗'));
     }
@@ -3992,9 +3994,35 @@ function lostItemsForReservation_(r) {
 // ---- 会計がまだの予約（予約表にあるのに会計が無いもの） ----
 let unbilledList = [];
 let bfAutoPick = null;
+let unbilledSeq = 0;
+// 後入れ会計の直後：サーバーの返事を待たずに、そのお客様を「会計がまだ」から消してから取り直す
+function clearUnbilledFor(date, time, customer) {
+  if (customer) {
+    const key = s => String(s || '').replace(/[\s　]|様/g, '');
+    const nm = key(customer.name);
+    const ph4 = String(customer.phone || '').replace(/[^0-9]/g, '').slice(-4);
+    // 0:00〜1:59 の会計は前日の営業日
+    const day = new Date(date + 'T12:00:00+09:00');
+    if (time < '02:00') day.setTime(day.getTime() - 24 * 3600 * 1000);
+    const dayKey = new Date(day.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    unbilledList = unbilledList.filter(function (r) {
+      if (r.date !== dayKey) return true;
+      const rn = key(r.name);
+      return !((ph4.length === 4 && r.phone4 === ph4) || (nm.length >= 2 && rn.length >= 2 && (nm.indexOf(rn) >= 0 || rn.indexOf(nm) >= 0)));
+    });
+    renderUnbilledBanner();
+    renderUnbilledList();
+  }
+  loadUnbilledReservations();
+}
+// 他の端末で会計した分も消えるよう、画面に戻った時と、表示が出ている間は1分ごとに取り直す
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') loadUnbilledReservations(); });
+setInterval(function () { if (unbilledList.length && document.visibilityState === 'visible') loadUnbilledReservations(); }, 60000);
 function loadUnbilledReservations() {
+  const seq = ++unbilledSeq;
   try {
     gsRun().withSuccessHandler(function (res) {
+      if (seq !== unbilledSeq || !res || res.success === false) return; // 古い返事・失敗では表示を変えない
       unbilledList = (res && res.list) ? res.list : [];
       renderUnbilledBanner();
     }).withFailureHandler(function () {}).getUnbilledReservations(14);
@@ -4575,6 +4603,7 @@ function bfSubmit() {
     const btn = document.getElementById('bfSubmitBtn');
     btn.disabled = true;
     showLoadingMask('後入れ会計を記録中...');
+    const bfSentCustomer = bfState.customer;
     gsRun().withSuccessHandler(res => {
       hideLoadingMask();
       btn.disabled = false;
@@ -4582,6 +4611,7 @@ function bfSubmit() {
         const used = Number(res.ticketAmount) > 0 ? ` / お食事券 ¥${Number(res.ticketAmount).toLocaleString()} 充当・残高 ${(res.ticketUses || []).map(u => 'No.' + u.number + ' ¥' + Number(u.balance).toLocaleString()).join('、')}` : '';
         showToast(`後入れ会計を記録しました（${res.dateTime} / ¥${Number(res.total).toLocaleString()} / ${res.section}${used}）`);
         closeModal('backfillModal');
+        clearUnbilledFor(date, time, bfSentCustomer);
         try { preloadCustomerLookup(); } catch (e) {}
       } else {
         showToast((res && res.message) || '記録に失敗しました');
