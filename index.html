@@ -3278,7 +3278,7 @@ function courseHtml_(r, esc) {
   const btn = 'border:1px solid var(--border); background:#fff; border-radius:6px; font-size:11px; padding:2px 8px;';
   const past = courses.map(function (c, i) {
     return '<div style="padding:5px 0; border-bottom:1px solid var(--border); font-size:12px;"><div style="display:flex; gap:6px; align-items:flex-start;">' +
-      '<div style="flex:1; min-width:0;"><span style="color:var(--ink-soft);">' + esc(c.date) + '</span>　' + (c.kind === 'オードブル' ? '<b style="color:var(--brown);">［オードブル］</b>' : '') +
+      '<div style="flex:1; min-width:0;"><span style="color:var(--ink-soft);">' + esc(c.date) + '</span>　' + (c.price ? '<b>1人' + Number(c.price).toLocaleString('ja-JP') + '円</b>　' : '') + (c.kind === 'オードブル' ? '<b style="color:var(--brown);">［オードブル］</b>' : '') +
       c.dishes.map(function (d) { return esc(d.no + '.' + d.name) + (d.note ? '（' + esc(d.note) + '）' : ''); }).join('　') + '</div>' +
       '<button type="button" class="courseCopy" data-i="' + i + '" style="flex-shrink:0; ' + btn + '">直す</button>' +
       '<button type="button" class="courseDel" data-i="' + i + '" style="flex-shrink:0; ' + btn + ' color:#b00020;">削除</button></div></div>';
@@ -3289,6 +3289,7 @@ function courseHtml_(r, esc) {
     '<div id="courseForm" style="display:none; margin-top:6px;">' +
     '<div style="display:flex; gap:14px; margin-bottom:6px; font-size:14px; font-weight:700;"><label><input type="radio" name="courseKind" value="コース" checked> コース</label><label><input type="radio" name="courseKind" value="オードブル"> オードブル</label></div>' +
     '<label style="font-size:12px; color:var(--ink-soft);">出した日 <input type="date" id="courseDate" class="pin-input" value="' + today + '" style="margin-bottom:6px;"></label>' +
+    '<label style="display:block; font-size:12px; color:var(--ink-soft);">1人の単価（円・空欄なら予約のコースから） <input type="number" id="coursePrice" class="pin-input" inputmode="numeric" min="0" step="500" style="margin-bottom:6px;"></label>' +
     '<div style="font-size:11px; color:var(--ink-soft); margin-bottom:4px;">料理名を順番に入力（反応は空でOK）。前に出した料理には ⚠ が出ます。同じ日付・同じ種類で保存すると上書きします（コースとオードブルは別々に残ります）。</div>' +
     '<div style="border:1px dashed var(--border); border-radius:8px; padding:8px; margin-bottom:6px;">' +
     '<div style="font-size:11px; color:var(--ink-soft); margin-bottom:4px;">🎤 話して入れる：料理名の間で「次」と言うと分かれます（例：唐揚げ、次、生ハム）。反応は「反応は好評」。iPhoneはキーボードの🎤で。</div>' +
@@ -3331,13 +3332,13 @@ function wireCourse_(phone, name, reload) {
     (dishes && dishes.length ? dishes : [null]).forEach(function (d, i) { rows.insertAdjacentHTML('beforeend', courseRowHtml_(i + 1, d, esc)); });
     Array.prototype.forEach.call(rows.querySelectorAll('.course-row'), warn);
   };
-  const saveCourse = function (day, dishes, okMsg, kind) {
+  const saveCourse = function (day, dishes, okMsg, kind, price) {
     showLoadingMask('保存中...');
     gsRun().withSuccessHandler(function (res) {
       hideLoadingMask();
       if (res && res.success) { showToast(okMsg || (kind + 'を保存しました（' + res.count + unit(kind) + '）')); reload(); } else { showToast('エラー: ' + (res ? res.message : '通信失敗')); }
     }).withFailureHandler(function () { hideLoadingMask(); showToast('通信に失敗しました'); })
-      .saveCourseRecord(phone, name, day, dishes, kind);
+      .saveCourseRecord(phone, name, day, dishes, kind, price);
   };
   // 話して入れる：文を品ごとに分けて入力行に足す（保存はまだしない。確認してから「保存」）
   const voiceEl = document.getElementById('courseVoiceText'), micBtn = document.getElementById('courseMic');
@@ -3371,7 +3372,7 @@ function wireCourse_(phone, name, reload) {
   const openForm = function () { if (form) form.style.display = 'block'; if (openBtn) openBtn.style.display = 'none'; const f = rows.querySelector('.cdish'); if (f) f.focus(); };
   if (openBtn) openBtn.addEventListener('click', openForm);
   const closeBtn = document.getElementById('courseClose');
-  if (closeBtn) closeBtn.addEventListener('click', function () { stopMic(); voiceEl.value = ''; setRows(null); setKind('コース'); if (form) form.style.display = 'none'; if (openBtn) openBtn.style.display = ''; });
+  if (closeBtn) closeBtn.addEventListener('click', function () { stopMic(); voiceEl.value = ''; setRows(null); setKind('コース'); document.getElementById('coursePrice').value = ''; if (form) form.style.display = 'none'; if (openBtn) openBtn.style.display = ''; });
   rows.addEventListener('input', function (e) { const row = e.target.closest('.course-row'); if (row && e.target.classList.contains('cdish')) warn(row); });
   rows.addEventListener('click', function (e) {
     if (!e.target.classList.contains('cdel')) return;
@@ -3388,7 +3389,7 @@ function wireCourse_(phone, name, reload) {
   Array.prototype.forEach.call(document.querySelectorAll('.courseCopy'), function (b) {
     b.addEventListener('click', function () {
       const c = (window.__custCourses || [])[Number(b.getAttribute('data-i'))]; if (!c) return;
-      document.getElementById('courseDate').value = c.date; setKind(c.kind || 'コース'); setRows(c.dishes); openForm();
+      document.getElementById('courseDate').value = c.date; document.getElementById('coursePrice').value = c.price || ''; setKind(c.kind || 'コース'); setRows(c.dishes); openForm();
       showToast(c.date + ' の' + (c.kind || 'コース') + 'を読み込みました。直して「保存」で上書きします');
       rows.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -3409,7 +3410,7 @@ function wireCourse_(phone, name, reload) {
     const k = kindNow();
     if (dishes.length > maxNow()) { showToast(k + 'は' + maxNow() + unit(k) + 'までです。減らしてください'); return; }
     if ((window.__custCourses || []).some(function (c) { return sameRec(c, day, k); }) && !window.confirm(day + ' の' + k + 'の記録を上書きします。よろしいですか？')) return;
-    saveCourse(day, dishes, '', k);
+    saveCourse(day, dishes, '', k, document.getElementById('coursePrice').value || null);
   });
 }
 // ===== お客様詳細ここまで =====
